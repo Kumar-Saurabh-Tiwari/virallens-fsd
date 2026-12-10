@@ -4,7 +4,7 @@ DocuLens is a TypeScript monorepo with a Next.js frontend and an Express/Mongoos
 
 ## Local development
 
-1. Copy `.env.example` to `.env`. The example uses a local MongoDB at `mongodb://localhost:27017/doculens?directConnection=true`; set `JWT_SECRET` and any AI provider keys separately.
+1. Copy `.env.example` to `.env`. `MONGODB_URI` uses local MongoDB at `mongodb://localhost:27017/doculens?directConnection=true`; `DOCKER_MONGODB_URI` uses `host.docker.internal` so Docker containers can reach that same host database. Set `JWT_SECRET` and any AI provider keys separately.
 2. Install dependencies with `npm install`.
 3. Start both applications with `npm run dev`.
 
