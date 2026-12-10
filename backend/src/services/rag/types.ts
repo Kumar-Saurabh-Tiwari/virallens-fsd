@@ -1,0 +1,67 @@
+import type { Types } from "mongoose";
+import type { ChunkContentType } from "../../models/documentChunk.js";
+
+export interface SearchCandidate {
+  _id: Types.ObjectId;
+  documentId: Types.ObjectId;
+  userId: Types.ObjectId;
+  isActiveVersion: boolean;
+  filename: string;
+  versionNumber: number;
+  pageNumber: number;
+  content: string;
+  contentType: ChunkContentType;
+  sectionHeading?: string;
+  vectorScore?: number;
+  textScore?: number;
+}
+
+export interface FusedChunk extends SearchCandidate {
+  rrfScore: number;
+}
+
+export interface ChunkScoreTrace {
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  versionNumber: number;
+  pageNumber: number;
+  vectorScore?: number;
+  textScore?: number;
+  rrfScore: number;
+}
+
+export interface RetrievalTrace {
+  latencyMs: number;
+  embeddingLatencyMs: number;
+  vectorLatencyMs: number;
+  keywordLatencyMs: number;
+  vectorCandidateCount: number;
+  keywordCandidateCount: number;
+  uniqueCandidateDocumentCount: number;
+  liveDocumentCount: number;
+  consistencyGuardDiscardedChunkCount: number;
+  textSearchFallback: boolean;
+  vectorScores: ChunkScoreTrace[];
+  keywordScores: ChunkScoreTrace[];
+  fusedScores: ChunkScoreTrace[];
+  confidence: {
+    vectorThreshold: number;
+    weakTextThreshold: number;
+    topVectorScore: number | null;
+    topTextScore: number | null;
+    abstained: boolean;
+  };
+}
+
+export interface RetrievalResult {
+  chunks: FusedChunk[];
+  abstained: boolean;
+  trace: RetrievalTrace;
+}
+
+export interface RetrieveChunksOptions {
+  userId: Types.ObjectId;
+  query: string;
+  documentIds?: Types.ObjectId[];
+}

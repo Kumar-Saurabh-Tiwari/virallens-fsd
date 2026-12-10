@@ -30,6 +30,7 @@ const indexDefinitions: ReadonlyArray<NamedSearchIndexDescription> = [
         dynamic: false,
         fields: {
           content: { type: "string" },
+          sectionHeading: { type: "string" },
           userId: { type: "objectId" },
           documentId: { type: "objectId" },
           isActiveVersion: { type: "boolean" },
@@ -53,12 +54,21 @@ async function setupIndexes(): Promise<void> {
 
   const collection = database.collection("documentchunks");
   const currentIndexes = await collection.listSearchIndexes().toArray();
-  const existingNames = new Set(
-    currentIndexes.flatMap((index) => (index.name === undefined ? [] : [index.name])),
+  const existingIndexes = new Map(
+    currentIndexes.map((index) => [index.name, index] as const),
   );
 
   for (const index of indexDefinitions) {
-    if (existingNames.has(index.name)) {
+    const existing = existingIndexes.get(index.name);
+    if (existing !== undefined) {
+      if (
+        index.name === "chunk_text_index" &&
+        !hasSectionHeadingMapping(existing)
+      ) {
+        await collection.updateSearchIndex(index.name, index.definition);
+        logger.info({ index: index.name }, "Updated Atlas Search index mapping");
+        continue;
+      }
       logger.info({ index: index.name }, "Atlas Search index already exists");
       continue;
     }
@@ -66,6 +76,22 @@ async function setupIndexes(): Promise<void> {
     await collection.createSearchIndex(index);
     logger.info({ index: index.name }, "Created Atlas Search index");
   }
+}
+
+function hasSectionHeadingMapping(index: unknown): boolean {
+  const definition = getProperty(index, "latestDefinition") ?? getProperty(index, "definition");
+  if (!isRecord(definition) || !isRecord(definition.mappings) || !isRecord(definition.mappings.fields)) {
+    return false;
+  }
+  return "sectionHeading" in definition.mappings.fields;
+}
+
+function getProperty(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 setupIndexes()

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import test from "node:test";
 import app from "../app.js";
 
-test("document lifecycle routes reject unauthenticated requests", async () => {
+test("document and chat routes reject unauthenticated requests", async () => {
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -19,10 +19,15 @@ test("document lifecycle routes reject unauthenticated requests", async () => {
       fetch(`${baseUrl}/0123456789abcdef01234567/file`),
       fetch(`${baseUrl}/groups/0123456789abcdef01234567`, { method: "DELETE" }),
       fetch(`${baseUrl}/0123456789abcdef01234567`, { method: "DELETE" }),
+      fetch(`http://127.0.0.1:${address.port}/api/chat/sessions/0123456789abcdef01234567/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "Show my docs" }),
+      }),
     ];
     const responses = await Promise.all(requests);
 
-    assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401]);
+    assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401, 401]);
   } finally {
     server.close();
   }

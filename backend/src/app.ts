@@ -6,6 +6,7 @@ import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import { logger } from "./logger.js";
 import authRouter from "./routes/auth.js";
+import chatRouter from "./routes/chat.js";
 import documentsRouter from "./routes/documents.js";
 
 dotenv.config({ path: resolve(process.cwd(), "../.env") });
@@ -19,6 +20,7 @@ app.use(cookieParser());
 app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/documents", documentsRouter);
+app.use("/api/chat", chatRouter);
 
 app.get("/health", async (_request: Request, response: Response) => {
   if (mongoose.connection.readyState !== 1 || mongoose.connection.db === undefined) {

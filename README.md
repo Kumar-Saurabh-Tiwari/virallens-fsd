@@ -20,6 +20,8 @@ Document uploads run asynchronously after their transactional version record is 
 
 Uploads use multipart field `file` and an optional `groupId`. The document API also exposes `GET /api/documents/:id/status`, `GET /api/documents/:id/file`, `DELETE /api/documents/:id`, and `DELETE /api/documents/groups/:groupId`; each requires the authenticated cookie.
 
+Chat uses `POST /api/chat/sessions/:sessionId/messages` with a `message` and optional `documentIds`. The authenticated endpoint streams `retrieval`, `token`, and `done` SSE events. Hybrid retrieval uses the Atlas vector and text indexes, verifies candidate document versions against the primary collection, fuses ranks, and abstains when evidence scores are weak.
+
 ## Docker Compose
 
 With `.env` configured, build and start the stack with:
