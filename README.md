@@ -10,6 +10,12 @@ DocuLens is a TypeScript monorepo with a Next.js frontend and an Express/Mongoos
 
 The frontend runs on `http://localhost:3000`; the API and MongoDB-backed health check run on `http://localhost:4000/health`.
 
+## Authentication and models
+
+The API exposes `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Successful registration and login set an HTTP-only JWT cookie; protected routes can use the exported `requireAuth` middleware to access the verified MongoDB `req.userId`.
+
+Mongoose models for users, document groups, documents, chunks, chat sessions, and messages live under `backend/src/models`.
+
 ## Docker Compose
 
 With `.env` configured, build and start the stack with:

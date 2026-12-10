@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import { logger } from "./logger.js";
+import authRouter, { validateJwtSecret } from "./routes/auth.js";
 
 dotenv.config({ path: resolve(process.cwd(), "../.env") });
 dotenv.config({ path: resolve(process.cwd(), ".env"), override: false });
@@ -16,6 +17,7 @@ const frontendUrl = process.env.FRONTEND_URL ?? "http://localhost:3000";
 app.use(cors({ origin: frontendUrl, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
+app.use("/api/auth", authRouter);
 
 app.get("/health", async (_request: Request, response: Response) => {
   if (mongoose.connection.readyState !== 1 || mongoose.connection.db === undefined) {
@@ -33,6 +35,7 @@ app.get("/health", async (_request: Request, response: Response) => {
 });
 
 async function start(): Promise<void> {
+  validateJwtSecret();
   const mongoUri = process.env.MONGODB_URI;
   if (mongoUri === undefined || mongoUri.length === 0) {
     throw new Error("MONGODB_URI must be set in the root .env file or environment.");
