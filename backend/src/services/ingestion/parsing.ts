@@ -32,6 +32,24 @@ export async function parseDocument(buffer: Buffer, extension: string): Promise<
   return { blocks: splitPlainTextIntoBlocks(text, 1), pageCount: 1 };
 }
 
+export function extractTableHeaders(blocks: readonly ParsedBlock[]): string[] {
+  const headers = new Set<string>();
+  for (const block of blocks) {
+    if (block.contentType !== "table") {
+      continue;
+    }
+    const rows = block.content.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
+    const separatorIndex = rows.findIndex(isTableSeparatorRow);
+    if (separatorIndex > 0) {
+      const header = rows.slice(0, separatorIndex).join("\n");
+      if (header.length > 0) {
+        headers.add(header);
+      }
+    }
+  }
+  return [...headers];
+}
+
 async function parsePdf(buffer: Buffer): Promise<ParsedDocument> {
   const loadingTask = getDocument({
     data: new Uint8Array(buffer),
@@ -161,6 +179,10 @@ function formatPdfRow(items: readonly PositionedText[]): string {
 
 function escapeMarkdownCell(value: string): string {
   return value.replace(/\|/g, "\\|");
+}
+
+function isTableSeparatorRow(row: string): boolean {
+  return /^\s*\|?[\s:|-]+\|?\s*$/.test(row) && row.includes("-");
 }
 
 async function parseDocx(buffer: Buffer): Promise<ParsedDocument> {

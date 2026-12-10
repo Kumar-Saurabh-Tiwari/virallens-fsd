@@ -1,12 +1,12 @@
 import mongoose, { Types } from "mongoose";
 import { readFile } from "node:fs/promises";
-import { Document, type DocumentStatus } from "../../models/document.js";
+import { Document, type DocumentBrief, type DocumentStatus } from "../../models/document.js";
 import { DocumentChunk } from "../../models/documentChunk.js";
 import { logger } from "../../logger.js";
 import { generateDocumentBrief, generateEmbeddings } from "./ai.js";
 import { chunkBlocks } from "./chunking.js";
 import { getStoredFilePath } from "./fileStorage.js";
-import { parseDocument } from "./parsing.js";
+import { extractTableHeaders, parseDocument } from "./parsing.js";
 
 const embeddingBatchSize = 64;
 
@@ -68,7 +68,9 @@ async function markFailedAndRemoveChunks(input: PipelineInput): Promise<void> {
 async function processDocument(input: PipelineInput): Promise<void> {
   await updateActiveDocument(input, { status: "parsing_tables" });
   const absolutePath = getStoredFilePath(input.storagePath);
-  const { blocks, pageCount } = await parseDocument(await readFile(absolutePath), input.extension);
+  const parsed = await parseDocument(await readFile(absolutePath), input.extension);
+  const blocks = assignTableIndexes(parsed.blocks);
+  const pageCount = parsed.pageCount;
   const securityFlags = scanForPromptInjection(blocks.map((block) => block.content).join("\n"));
   await updateActiveDocument(input, { pageCount, securityFlags });
 
@@ -90,11 +92,10 @@ async function processDocument(input: PipelineInput): Promise<void> {
   }
 
   await updateActiveDocument(input, { status: "briefing" });
-  const sourceText = blocks.map((block) => block.content).join("\n\n").slice(0, 80_000);
-  const brief = await generateDocumentBrief(sourceText);
+  const sourceText = blocks.map((block) => block.content).join("\n\n").slice(0, 6000);
+  const brief = await generateDocumentBrief(sourceText, extractTableHeaders(blocks));
   await updateActiveDocument(input, {
-    summary: brief.summary,
-    suggestedQuestions: brief.suggestedQuestions,
+    brief,
     status: "ready",
   });
   logger.info(
@@ -109,8 +110,7 @@ async function updateActiveDocument(
     status: DocumentStatus;
     pageCount: number;
     securityFlags: string[];
-    summary: string;
-    suggestedQuestions: string[];
+    brief: DocumentBrief;
   }>,
 ): Promise<void> {
   const updated = await Document.findOneAndUpdate(
@@ -159,6 +159,7 @@ async function insertActiveChunkBatch(
           pageNumber: chunk.pageNumber,
           content: chunk.content,
           contentType: chunk.contentType,
+          ...(chunk.tableIndex === undefined ? {} : { tableIndex: chunk.tableIndex }),
           ...(chunk.sectionHeading === undefined ? {} : { sectionHeading: chunk.sectionHeading }),
           tokenCount: chunk.tokenCount,
           embedding,
@@ -174,6 +175,15 @@ async function insertActiveChunkBatch(
   } finally {
     await session.endSession();
   }
+}
+
+function assignTableIndexes<T extends { contentType: string; tableIndex?: number }>(
+  blocks: readonly T[],
+): T[] {
+  let tableIndex = 0;
+  return blocks.map((block) =>
+    block.contentType === "table" ? { ...block, tableIndex: tableIndex++ } : block,
+  );
 }
 
 function scanForPromptInjection(text: string): string[] {

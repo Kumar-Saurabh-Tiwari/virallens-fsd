@@ -13,6 +13,7 @@ export interface DocumentChunkRecord {
   pageNumber: number;
   content: string;
   contentType: ChunkContentType;
+  tableIndex?: number;
   sectionHeading?: string;
   tokenCount: number;
   embedding: number[];
@@ -32,11 +33,14 @@ const documentChunkSchema = new Schema<DocumentChunkRecord>(
     pageNumber: { type: Number, required: true, min: 1 },
     content: { type: String, required: true },
     contentType: { type: String, enum: ["text", "table"], required: true },
+    tableIndex: { type: Number, min: 0 },
     sectionHeading: { type: String },
     tokenCount: { type: Number, required: true, min: 0 },
     embedding: { type: [Number], required: true },
   },
   { collection: "documentchunks" },
 );
+
+documentChunkSchema.index({ userId: 1, documentId: 1, isActiveVersion: 1, chunkIndex: 1 });
 
 export const DocumentChunk = model<DocumentChunkRecord>("DocumentChunk", documentChunkSchema);

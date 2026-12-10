@@ -4,6 +4,7 @@ export interface ParsedBlock {
   pageNumber: number;
   content: string;
   contentType: ChunkContentType;
+  tableIndex?: number;
   sectionHeading?: string;
 }
 
@@ -17,11 +18,7 @@ export interface IngestionChunk {
   pageNumber: number;
   content: string;
   contentType: ChunkContentType;
+  tableIndex?: number;
   sectionHeading?: string;
   tokenCount: number;
-}
-
-export interface DocumentBrief {
-  summary: string;
-  suggestedQuestions: string[];
 }

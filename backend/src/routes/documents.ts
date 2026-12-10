@@ -5,11 +5,15 @@ import multer from "multer";
 import mongoose, { Types } from "mongoose";
 import { z } from "zod";
 import { logger } from "../logger.js";
-import { Document } from "../models/document.js";
+import { Document, type DocumentBrief, type DocumentStatus } from "../models/document.js";
 import { DocumentChunk } from "../models/documentChunk.js";
 import { DocumentGroup, normalizeCanonicalKey } from "../models/documentGroup.js";
 import { requireAuth } from "./auth.js";
-import { hasConfiguredEmbeddingProvider, hasConfiguredLlm } from "../services/ingestion/ai.js";
+import {
+  generateVersionDeltaSummary,
+  hasConfiguredEmbeddingProvider,
+  hasConfiguredLlm,
+} from "../services/ingestion/ai.js";
 import {
   getAllowedExtension,
   getStoredFilePath,
@@ -18,6 +22,10 @@ import {
   removeStoredFile,
 } from "../services/ingestion/fileStorage.js";
 import { startDocumentPipeline } from "../services/ingestion/pipeline.js";
+import {
+  compareVersionSections,
+  type VersionComparisonChunk,
+} from "../services/versionComparison.js";
 
 const router = Router();
 const maxUploadBytes = 25 * 1024 * 1024;
@@ -50,6 +58,31 @@ interface DeletedDocumentSummary {
   storagePath: string;
 }
 
+interface DocumentListProjection {
+  documentId: string;
+  groupId: string;
+  groupTitle: string;
+  filename: string;
+  versionNumber: number;
+  versionCount: number;
+  status: DocumentStatus;
+  createdAt: Date;
+  pageCount: number;
+  brief?: DocumentBrief;
+  legacySummary?: string;
+  legacySuggestedQuestions: string[];
+  securityFlags: string[];
+  tableCount: number;
+  chunkCount: number;
+}
+
+interface DocumentVersionMetadata {
+  versionNumber: number;
+  filename: string;
+  createdAt: Date;
+  pageCount: number;
+}
+
 router.get("/", requireAuth, async (request, response) => {
   const userId = request.userId;
   if (userId === undefined) {
@@ -57,19 +90,151 @@ router.get("/", requireAuth, async (request, response) => {
     return;
   }
 
-  const documents = await Document.find({ userId, isActiveVersion: true })
-    .select("_id originalFilename versionNumber status summary suggestedQuestions pageCount")
-    .sort({ createdAt: -1 })
-    .limit(100);
+  const results = await Document.aggregate<DocumentListProjection>([
+    { $match: { userId, isActiveVersion: true } },
+    { $sort: { createdAt: -1 } },
+    { $limit: 100 },
+    {
+      $lookup: {
+        from: DocumentGroup.collection.name,
+        let: { groupId: "$groupId", ownerId: "$userId" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ["$_id", "$$groupId"] },
+                  { $eq: ["$userId", "$$ownerId"] },
+                ],
+              },
+            },
+          },
+          { $project: { title: 1 } },
+        ],
+        as: "group",
+      },
+    },
+    { $unwind: "$group" },
+    {
+      $lookup: {
+        from: Document.collection.name,
+        let: { groupId: "$groupId", ownerId: "$userId" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ["$groupId", "$$groupId"] },
+                  { $eq: ["$userId", "$$ownerId"] },
+                ],
+              },
+            },
+          },
+          { $count: "count" },
+        ],
+        as: "versions",
+      },
+    },
+    {
+      $lookup: {
+        from: DocumentChunk.collection.name,
+        let: { documentId: "$_id", ownerId: "$userId" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ["$documentId", "$$documentId"] },
+                  { $eq: ["$userId", "$$ownerId"] },
+                  { $eq: ["$isActiveVersion", true] },
+                ],
+              },
+            },
+          },
+          {
+            $project: {
+              contentType: 1,
+              pageNumber: 1,
+              content: {
+                $cond: [{ $eq: ["$contentType", "table"] }, "$content", null],
+              },
+              tableIndex: 1,
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              chunkCount: { $sum: 1 },
+              tableKeys: {
+                $addToSet: {
+                  $cond: [
+                    { $eq: ["$contentType", "table"] },
+                    {
+                      $cond: [
+                        { $isNumber: "$tableIndex" },
+                        { $concat: ["index:", { $toString: "$tableIndex" }] },
+                        {
+                          $concat: [
+                            "legacy:",
+                            { $toString: "$pageNumber" },
+                            ":",
+                            { $arrayElemAt: [{ $split: ["$content", "\n"] }, 0] },
+                          ],
+                        },
+                      ],
+                    },
+                    null,
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        as: "chunkStats",
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        documentId: { $toString: "$_id" },
+        groupId: { $toString: "$groupId" },
+        groupTitle: "$group.title",
+        filename: "$originalFilename",
+        versionNumber: 1,
+        versionCount: { $ifNull: [{ $arrayElemAt: ["$versions.count", 0] }, 0] },
+        status: 1,
+        createdAt: 1,
+        pageCount: 1,
+        brief: 1,
+        legacySummary: "$summary",
+        legacySuggestedQuestions: { $ifNull: ["$suggestedQuestions", []] },
+        securityFlags: { $ifNull: ["$securityFlags", []] },
+        chunkCount: { $ifNull: [{ $arrayElemAt: ["$chunkStats.chunkCount", 0] }, 0] },
+        tableCount: {
+          $size: {
+            $setDifference: [
+              { $ifNull: [{ $arrayElemAt: ["$chunkStats.tableKeys", 0] }, []] },
+              [null],
+            ],
+          },
+        },
+      },
+    },
+  ]);
   response.status(200).json({
-    documents: documents.map((document) => ({
-      documentId: document._id.toHexString(),
-      filename: document.originalFilename,
-      versionNumber: document.versionNumber,
-      status: document.status,
-      summary: document.summary,
-      suggestedQuestions: document.suggestedQuestions,
-      pageCount: document.pageCount,
+    documents: results.map(({ legacySummary, legacySuggestedQuestions, ...document }) => ({
+      ...document,
+      brief: document.brief ?? (
+        legacySummary?.trim()
+          ? {
+              tldr: legacySummary,
+              documentType: "Legacy document",
+              keyMetrics: [],
+              keyEntities: [],
+              suggestedQuestions: legacySuggestedQuestions,
+            }
+          : null
+      ),
     })),
   });
 });
@@ -223,6 +388,124 @@ router.post("/upload", requireAuth, upload.single("file"), async (request, respo
   });
 });
 
+router.get("/groups/:groupId/compare", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  const groupId = parseObjectId(getSingleParam(request.params.groupId));
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+  if (groupId === undefined) {
+    response.status(400).json({ error: "Invalid document group ID." });
+    return;
+  }
+
+  const activeDocument = await Document.findOne({
+    groupId,
+    userId,
+    isActiveVersion: true,
+  })
+    .select("_id versionNumber originalFilename createdAt pageCount status versionDeltaSummary")
+    .lean();
+  if (activeDocument === null) {
+    response.status(404).json({ error: "No active document version was found for this group." });
+    return;
+  }
+  if (activeDocument.status !== "ready") {
+    response.status(409).json({ error: "The active document version must finish processing before comparison." });
+    return;
+  }
+
+  const activeVersion = toVersionMetadata(activeDocument);
+  const previousDocument = activeDocument.versionNumber > 1
+    ? await Document.findOne({
+        groupId,
+        userId,
+        versionNumber: activeDocument.versionNumber - 1,
+      })
+        .select("_id versionNumber originalFilename createdAt pageCount status")
+        .lean()
+    : null;
+  if (previousDocument === null) {
+    const unavailablePreviousSummary = activeDocument.versionNumber === 1
+      ? "This is the first version in this document group. There is no earlier version to compare."
+      : "The immediately preceding version is unavailable. No version-to-version text comparison could be produced.";
+    const changeSummary = await cacheVersionDeltaSummary(
+      userId,
+      activeDocument._id,
+      activeDocument.versionDeltaSummary,
+      unavailablePreviousSummary,
+    );
+    response.status(200).json({
+      activeVersion,
+      previousVersion: null,
+      addedSections: [],
+      removedSections: [],
+      omittedSections: { added: 0, removed: 0 },
+      changeSummary,
+    });
+    return;
+  }
+  if (previousDocument.status !== "ready") {
+    response.status(409).json({ error: "The previous document version must finish processing before comparison." });
+    return;
+  }
+
+  const previousVersion = toVersionMetadata(previousDocument);
+  const chunks = await DocumentChunk.find({
+    userId,
+    documentId: { $in: [activeDocument._id, previousDocument._id] },
+  })
+    .select("documentId chunkIndex pageNumber content contentType sectionHeading")
+    .sort({ documentId: 1, chunkIndex: 1 })
+    .lean();
+  const activeDocumentId = activeDocument._id.toHexString();
+  const activeChunks: VersionComparisonChunk[] = [];
+  const previousChunks: VersionComparisonChunk[] = [];
+  for (const chunk of chunks) {
+    const comparableChunk: VersionComparisonChunk = {
+      pageNumber: chunk.pageNumber,
+      content: chunk.content,
+      contentType: chunk.contentType,
+      ...(chunk.sectionHeading === undefined ? {} : { sectionHeading: chunk.sectionHeading }),
+    };
+    if (chunk.documentId.toHexString() === activeDocumentId) {
+      activeChunks.push(comparableChunk);
+    } else {
+      previousChunks.push(comparableChunk);
+    }
+  }
+
+  const diff = compareVersionSections(activeChunks, previousChunks);
+  let changeSummary = activeDocument.versionDeltaSummary?.trim();
+  if (!changeSummary) {
+    const generatedSummary =
+      diff.addedSections.length === 0 && diff.removedSections.length === 0
+        ? "No text or table-row differences were found between these versions. The extracted content appears unchanged."
+        : await generateVersionDeltaSummary(
+            JSON.stringify({
+              addedSections: diff.addedSections,
+              removedSections: diff.removedSections,
+              omittedSections: diff.omittedSections,
+            }),
+          );
+    changeSummary = await cacheVersionDeltaSummary(
+      userId,
+      activeDocument._id,
+      undefined,
+      generatedSummary,
+    );
+  }
+  response.status(200).json({
+    activeVersion,
+    previousVersion,
+    addedSections: diff.addedSections,
+    removedSections: diff.removedSections,
+    omittedSections: diff.omittedSections,
+    changeSummary,
+  });
+});
+
 router.get("/:id/status", requireAuth, async (request, response) => {
   const userId = request.userId;
   const documentId = parseObjectId(getSingleParam(request.params.id));
@@ -327,6 +610,16 @@ router.delete("/:id", requireAuth, async (request, response) => {
       }
       const deletion = await DocumentChunk.deleteMany({ documentId, userId }, { session });
       purgedChunksCount = deletion.deletedCount;
+      await Document.updateOne(
+        {
+          groupId: document.groupId,
+          userId,
+          isActiveVersion: true,
+          _id: { $ne: document._id },
+        },
+        { $set: { versionDeltaSummary: "" } },
+        { session },
+      );
       await Document.deleteOne({ _id: documentId, userId }, { session });
       const otherDocuments = await Document.exists({ groupId: document.groupId, userId }).session(session);
       if (otherDocuments === null) {
@@ -421,6 +714,64 @@ router.use((error: unknown, _request: Request, response: Response, next: NextFun
 
 function getSingleParam(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+function toVersionMetadata(document: {
+  versionNumber: number;
+  originalFilename: string;
+  createdAt: Date;
+  pageCount: number;
+}): DocumentVersionMetadata {
+  return {
+    versionNumber: document.versionNumber,
+    filename: document.originalFilename,
+    createdAt: document.createdAt,
+    pageCount: document.pageCount,
+  };
+}
+
+async function cacheVersionDeltaSummary(
+  userId: Types.ObjectId,
+  activeDocumentId: Types.ObjectId,
+  currentSummary: string | undefined,
+  generatedSummary: string,
+): Promise<string> {
+  const cachedSummary = currentSummary?.trim();
+  if (cachedSummary) {
+    return cachedSummary;
+  }
+
+  const updated = await Document.findOneAndUpdate(
+    {
+      _id: activeDocumentId,
+      userId,
+      isActiveVersion: true,
+      versionDeltaSummary: { $in: [null, ""] },
+    },
+    { $set: { versionDeltaSummary: generatedSummary } },
+    { returnDocument: "after" },
+  )
+    .select("versionDeltaSummary")
+    .lean();
+  if (updated?.versionDeltaSummary?.trim()) {
+    return updated.versionDeltaSummary.trim();
+  }
+
+  const stillActive = await Document.findOne({
+    _id: activeDocumentId,
+    userId,
+    isActiveVersion: true,
+  })
+    .select("versionDeltaSummary")
+    .lean();
+  if (stillActive === null) {
+    throw new HttpError("The active document version changed during comparison. Retry the request.", 409);
+  }
+  const concurrentSummary = stillActive.versionDeltaSummary?.trim();
+  if (concurrentSummary) {
+    return concurrentSummary;
+  }
+  throw new Error("Unable to persist the document comparison summary.");
 }
 
 function encodeRfc5987(value: string): string {

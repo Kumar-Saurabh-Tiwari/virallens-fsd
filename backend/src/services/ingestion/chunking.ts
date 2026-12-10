@@ -108,6 +108,7 @@ function toChunk(
     pageNumber: Math.max(1, block.pageNumber),
     content,
     contentType: block.contentType,
+    ...(block.tableIndex === undefined ? {} : { tableIndex: block.tableIndex }),
     ...(sectionHeading === undefined ? {} : { sectionHeading }),
     tokenCount: estimateTokenCount(content),
   };

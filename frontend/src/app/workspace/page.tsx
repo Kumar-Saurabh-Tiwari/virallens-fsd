@@ -28,14 +28,31 @@ interface UploadJob {
   status: DocumentStatus;
 }
 
+interface BriefMetric {
+  label: string;
+  value: string;
+}
+
+interface DocumentBrief {
+  tldr: string;
+  documentType: string;
+  keyMetrics: BriefMetric[];
+  keyEntities: string[];
+  suggestedQuestions: string[];
+}
+
 interface WorkspaceDocument {
   documentId: string;
+  groupTitle: string;
   filename: string;
   versionNumber: number;
+  versionCount: number;
   status: DocumentStatus;
-  summary: string;
-  suggestedQuestions: string[];
+  brief: DocumentBrief | null;
+  securityFlags: string[];
   pageCount: number;
+  tableCount: number;
+  chunkCount: number;
 }
 
 export default function WorkspacePage() {
@@ -235,12 +252,16 @@ export default function WorkspacePage() {
       setDocuments((current) => [
         {
           documentId,
+          groupTitle: selectedFile.name,
           filename: selectedFile.name,
           versionNumber: readVersionNumber(payload) ?? 1,
+          versionCount: readVersionNumber(payload) ?? 1,
           status: "uploading",
-          summary: "",
-          suggestedQuestions: [],
+          brief: null,
+          securityFlags: [],
           pageCount: 0,
+          tableCount: 0,
+          chunkCount: 0,
         },
         ...current.filter((document) => document.filename !== selectedFile.name),
       ]);
@@ -464,8 +485,11 @@ export default function WorkspacePage() {
                         <div className="min-w-0 flex-1">
                           <p className="break-all text-sm font-medium text-slate-100">{document.filename}</p>
                           <p className="mt-1 text-xs text-slate-400">
-                            Version {document.versionNumber} · {getStatusLabel(document.status)}
+                            {document.groupTitle} · Version {document.versionNumber} of {document.versionCount} · {getStatusLabel(document.status)}
                             {document.pageCount > 0 ? ` · ${document.pageCount} pages` : ""}
+                            {document.status === "ready"
+                              ? ` · ${document.chunkCount} chunks · ${document.tableCount} tables`
+                              : ""}
                           </p>
                           {document.status === "ready" && (
                             <>
@@ -477,24 +501,53 @@ export default function WorkspacePage() {
                               >
                                 Open original document
                               </a>
-                              {document.summary.length > 0 && (
+                              {document.brief !== null && (
                                 <div className="mt-4 border-t border-white/10 pt-4">
-                                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-                                    Summary
-                                  </h3>
-                                  <p className="mt-2 text-sm leading-6 text-slate-300">{document.summary}</p>
-                                </div>
-                              )}
-                              {document.suggestedQuestions.length > 0 && (
-                                <div className="mt-4">
-                                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-                                    Suggested questions
-                                  </h3>
-                                  <ul className="mt-2 space-y-1 text-sm text-slate-400">
-                                    {document.suggestedQuestions.map((question) => (
-                                      <li key={question}>{question}</li>
-                                    ))}
-                                  </ul>
+                                  <div className="flex items-center justify-between gap-3">
+                                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                                      Document brief
+                                    </h3>
+                                    <span className="rounded-full border border-cyan-100/15 bg-cyan-100/[0.05] px-2.5 py-1 text-xs text-cyan-100">
+                                      {document.brief.documentType}
+                                    </span>
+                                  </div>
+                                  <p className="mt-2 text-sm leading-6 text-slate-300">{document.brief.tldr}</p>
+                                  {document.brief.keyMetrics.length > 0 && (
+                                    <div className="mt-4">
+                                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        Key metrics
+                                      </h4>
+                                      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                                        {document.brief.keyMetrics.map((metric) => (
+                                          <div
+                                            className="rounded-lg border border-white/[0.06] bg-white/[0.025] px-3 py-2"
+                                            key={`${metric.label}-${metric.value}`}
+                                          >
+                                            <dt className="text-xs text-slate-500">{metric.label}</dt>
+                                            <dd className="mt-1 text-sm text-slate-200">{metric.value}</dd>
+                                          </div>
+                                        ))}
+                                      </dl>
+                                    </div>
+                                  )}
+                                  {document.brief.keyEntities.length > 0 && (
+                                    <p className="mt-3 text-xs leading-5 text-slate-400">
+                                      <span className="font-medium text-slate-300">Key entities:</span>{" "}
+                                      {document.brief.keyEntities.join(" · ")}
+                                    </p>
+                                  )}
+                                  {document.brief.suggestedQuestions.length > 0 && (
+                                    <div className="mt-4">
+                                      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        Suggested questions
+                                      </h4>
+                                      <ul className="mt-2 space-y-1 text-sm text-slate-400">
+                                        {document.brief.suggestedQuestions.map((question) => (
+                                          <li key={question}>{question}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </>
@@ -574,30 +627,81 @@ function readDocuments(value: unknown): WorkspaceDocument[] | undefined {
       return undefined;
     }
     const status = readDocumentStatus(entry);
+    const brief = entry.brief === null ? null : readDocumentBrief(entry.brief);
+    const securityFlags = readStringArray(entry.securityFlags);
     if (
       typeof entry.documentId !== "string" ||
+      typeof entry.groupTitle !== "string" ||
       typeof entry.filename !== "string" ||
       typeof entry.versionNumber !== "number" ||
       !Number.isInteger(entry.versionNumber) ||
+      typeof entry.versionCount !== "number" ||
+      !Number.isInteger(entry.versionCount) ||
       status === undefined ||
-      typeof entry.summary !== "string" ||
-      !Array.isArray(entry.suggestedQuestions) ||
-      !entry.suggestedQuestions.every((question) => typeof question === "string") ||
-      typeof entry.pageCount !== "number"
+      brief === undefined ||
+      securityFlags === undefined ||
+      typeof entry.pageCount !== "number" ||
+      typeof entry.tableCount !== "number" ||
+      typeof entry.chunkCount !== "number"
     ) {
       return undefined;
     }
     documents.push({
       documentId: entry.documentId,
+      groupTitle: entry.groupTitle,
       filename: entry.filename,
       versionNumber: entry.versionNumber,
+      versionCount: entry.versionCount,
       status,
-      summary: entry.summary,
-      suggestedQuestions: entry.suggestedQuestions,
+      brief,
+      securityFlags,
       pageCount: entry.pageCount,
+      tableCount: entry.tableCount,
+      chunkCount: entry.chunkCount,
     });
   }
   return documents;
+}
+
+function readDocumentBrief(value: unknown): DocumentBrief | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.tldr !== "string" ||
+    typeof value.documentType !== "string" ||
+    !Array.isArray(value.keyMetrics)
+  ) {
+    return undefined;
+  }
+  const keyMetrics: BriefMetric[] = [];
+  for (const entry of value.keyMetrics) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.label !== "string" ||
+      typeof entry.value !== "string"
+    ) {
+      return undefined;
+    }
+    keyMetrics.push({ label: entry.label, value: entry.value });
+  }
+  const keyEntities = readStringArray(value.keyEntities);
+  const suggestedQuestions = readStringArray(value.suggestedQuestions);
+  if (keyEntities === undefined || suggestedQuestions === undefined) {
+    return undefined;
+  }
+  return {
+    tldr: value.tldr,
+    documentType: value.documentType,
+    keyMetrics,
+    keyEntities,
+    suggestedQuestions,
+  };
+}
+
+function readStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    return undefined;
+  }
+  return value;
 }
 
 function readDocumentStatus(value: unknown): DocumentStatus | undefined {
@@ -637,7 +741,7 @@ function getStatusLabel(status: DocumentStatus): string {
     case "embedding":
       return "Creating local search embeddings";
     case "briefing":
-      return "Generating a summary and suggested questions";
+      return "Generating the structured document brief";
     case "ready":
       return "Document is ready";
     case "failed":

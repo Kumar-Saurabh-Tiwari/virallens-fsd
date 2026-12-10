@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseDocument } from "./parsing.js";
+import { extractTableHeaders, parseDocument } from "./parsing.js";
 
 test("extracts PDF text with page numbers and intact table rows", async () => {
   const parsed = await parseDocument(createTwoPagePdf(), ".pdf");
@@ -12,6 +12,17 @@ test("extracts PDF text with page numbers and intact table rows", async () => {
   assert.match(table.content, /\| Name \| Value \|/);
   assert.match(table.content, /\| Alpha \| 42 \|/);
   assert.ok(parsed.blocks.some((block) => block.pageNumber === 2 && block.content.includes("Second page")));
+});
+
+test("extracts unique Markdown table headers for the document brief", () => {
+  const headers = extractTableHeaders([
+    { pageNumber: 1, contentType: "text", content: "Opening prose." },
+    { pageNumber: 1, contentType: "table", content: "| Date | Amount |\n| --- | --- |\n| June | $25 |" },
+    { pageNumber: 2, contentType: "table", content: "| Date | Amount |\n| --- | --- |\n| July | $30 |" },
+    { pageNumber: 2, contentType: "table", content: "| Party | Deadline |\n| --- | --- |\n| Vendor | 30 days |" },
+  ]);
+
+  assert.deepEqual(headers, ["| Date | Amount |", "| Party | Deadline |"]);
 });
 
 function createTwoPagePdf(): Buffer {

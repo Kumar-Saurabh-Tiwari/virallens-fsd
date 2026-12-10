@@ -30,6 +30,18 @@ test("keeps a Markdown table together and excludes its separator from table data
   assert.equal(chunks.find((chunk) => chunk.contentType === "text")?.sectionHeading, "Budget");
 });
 
+test("retains the source table index on each generated table chunk", () => {
+  const chunks = chunkBlocks([{
+    pageNumber: 1,
+    content: "| Name | Value |\n| --- | --- |\n| Alpha | 7 |",
+    contentType: "table",
+    tableIndex: 4,
+  }]);
+
+  assert.ok(chunks.length > 0);
+  assert.ok(chunks.every((chunk) => chunk.tableIndex === 4));
+});
+
 test("splits oversized tables only between complete rows", () => {
   const rows = Array.from({ length: 10 }, (_, index) => `| Row ${index} | ${"cell-data ".repeat(55)}|`);
   const table = ["| Name | Details |", "| --- | --- |", ...rows].join("\n");

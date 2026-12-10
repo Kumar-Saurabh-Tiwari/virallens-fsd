@@ -1,53 +1,266 @@
+<div align="center">
+
 # DocuLens
 
-DocuLens is a TypeScript monorepo with a Next.js frontend and an Express/Mongoose API.
+### Your documents. Clear answers. Sources intact.
 
-## Local development
+An AI-assisted document workspace with secure accounts, asynchronous ingestion, local embeddings, and a source-grounded chat API.
 
-1. Copy `.env.example` to `.env`. `MONGODB_URI` uses local MongoDB at `mongodb://localhost:27017/doculens?directConnection=true`; `DOCKER_MONGODB_URI` uses `host.docker.internal` so Docker containers can reach that same host database. Set `JWT_SECRET` and `GROQ_API_KEY` (or `LLM_API_KEY`) for chat and document summaries.
-2. Install dependencies with `npm install`.
-3. Start both applications with `npm run dev`.
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript)
+![Express](https://img.shields.io/badge/Express-5-222222?logo=express)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb)
 
-The frontend runs on `http://localhost:3000`; the API and MongoDB-backed health check run on `http://localhost:4000/health`.
-The local MongoDB instance must run as a single-node replica set because document uploads use transactions. Add this to the MongoDB server config, then restart the MongoDB service:
+</div>
+
+---
+
+**Guide:** [Features](#features) · [Architecture](#architecture) · [Docker setup](#quick-start-docker-compose) · [Local development](#local-development) · [Configuration](#configuration-reference) · [API](#api-overview) · [Troubleshooting](#troubleshooting)
+
+## What is DocuLens?
+
+DocuLens turns uploaded documents into searchable, summarized content. The web workspace handles account access, uploads, processing progress, document summaries, suggested questions, and opening original files. The backend also provides a streaming, document-grounded chat API with citation metadata.
+
+> **Current scope:** The chat API is implemented, but the web app does not yet include a chat screen or chat-session creation/history endpoints. See [Current UI and API scope](#current-ui-and-api-scope).
+
+## Features
+
+### Document workspace
+
+- Register, sign in, and sign out with an HTTP-only authentication cookie.
+- Upload PDF, DOCX, TXT, and Markdown files up to **25 MB**.
+- Follow processing states from upload through parsing, chunking, embedding, and summary generation.
+- Browse the signed-in user's active documents after a page refresh.
+- Read a structured brief with a two-sentence TL;DR, document type, up to six key metrics, up to five entities, and three suggested questions.
+- Open or download the original uploaded file.
+- Keep document versions grouped by normalized filename; replacing a document creates a newer version.
+- Compare a ready version with its immediate predecessor, including added/removed text and table rows; cache the generated change summary on the active version.
+- Delete a document or an entire document group through the authenticated API.
+
+### Ingestion and AI
+
+- Extract text from PDFs with page numbers and detect tabular content; parse DOCX tables and headings; process plain text and Markdown.
+- Split extracted content into searchable chunks while preserving page and table context.
+- Generate the structured brief with one JSON-mode LLM request using the first 6,000 source characters plus extracted table headers.
+- Generate 768-dimensional embeddings locally with Ollama and `nomic-embed-text` by default—no embedding API key is needed for this option.
+- Generate summaries and suggested questions using a configurable OpenAI-compatible chat-completions API. Groq is the configured default provider.
+- Record basic prompt-injection indicators during ingestion and treat document text as untrusted input when prompting the language model.
+
+### Grounded chat API
+
+- Retrieve candidates using MongoDB Vector Search and Atlas Search text queries.
+- Combine vector and text rankings, verify results against the user's active document versions, and abstain when evidence is weak.
+- Stream retrieval metadata, answer tokens, and completion data as Server-Sent Events (SSE).
+- Return source citations containing document name, version, page number, and source text.
+
+### Security and persistence
+
+- Hash account passwords and scope protected document/chat operations to the authenticated user.
+- Validate uploads and keep stored file paths within the document storage root.
+- Persist Docker uploads in the `backend_storage` named volume and Ollama models in `ollama_data`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser] --> Web[Next.js workspace]
+    Web --> API[Express API]
+    API --> DB[(MongoDB)]
+    API --> Files[(backend_storage volume)]
+    API --> Embed[Ollama embeddings]
+    API --> LLM[Groq or compatible LLM]
+    API --> Search[MongoDB Vector Search and Atlas Search]
+```
+
+## Requirements
+
+- **Node.js 24 and npm** for local development and the included setup scripts.
+- **MongoDB configured as a single-node replica set** for transactional document uploads.
+- **Docker Desktop with Compose** for the containerized setup.
+- [**Ollama**](https://ollama.com/download) for local development embeddings. Docker Compose starts Ollama and pulls `nomic-embed-text` automatically.
+- A **Groq API key** (or another compatible LLM key) for summaries, suggested questions, and chat responses.
+- A **MongoDB Atlas deployment with Vector Search and Search indexes** for vector-based chat retrieval. A local replica set supports upload transactions, but does not by itself provide Atlas Search indexes. See [MongoDB Vector Search](https://www.mongodb.com/docs/atlas/atlas-vector-search/vector-search-overview/).
+
+## Quick start: Docker Compose
+
+Docker Compose starts the frontend, backend, and Ollama. It **does not start MongoDB**; configure MongoDB separately and make it reachable from the host.
+
+### 1. Configure environment variables
+
+From the repository root, copy the example file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set at least:
+
+- `JWT_SECRET` to a random secret of at least 32 bytes. Generate one with:
+  ```powershell
+  node -e "console.log(require('node:crypto').randomBytes(48).toString('base64'))"
+  ```
+- `GROQ_API_KEY` (or `LLM_API_KEY`) to a key from your LLM provider. Create a Groq key in the [Groq Console](https://console.groq.com/keys).
+- `GROQ_MODEL` and `LLM_MODEL` to a model available to that key. The `LLM_*` values take precedence when both are set.
+- `MONGODB_URI` for host-side scripts, normally `mongodb://localhost:27017/doculens?directConnection=true`.
+- `DOCKER_MONGODB_URI` for the backend container, normally `mongodb://host.docker.internal:27017/doculens?directConnection=true`.
+
+Keep `.env` private and do not commit API keys. Provider availability, rate limits, and pricing depend on your account and the provider's current terms.
+
+### 2. Configure MongoDB transactions
+
+The local MongoDB server must run as a single-node replica set. See the [MongoDB replica-set guide](https://www.mongodb.com/docs/manual/tutorial/deploy-replica-set/) and add this to the server configuration, preserving any existing settings:
 
 ```yaml
 replication:
   replSetName: rs0
 ```
 
-Run `npm run setup:replica-set --workspace @doculens/backend` once to initialize the replica set. This keeps the existing database files and data.
+Restart the MongoDB service. Then, from the repository root, install packages and initialize the replica set once:
 
-## Authentication and models
-
-The API exposes `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Successful registration and login set an HTTP-only JWT cookie; protected routes can use the exported `requireAuth` middleware to access the verified MongoDB `req.userId`.
-
-The landing page's “Start with your documents” link opens the workspace, where users can register or sign in, upload a document, and follow its processing status.
-
-Mongoose models for users, document groups, documents, chunks, chat sessions, and messages live under `backend/src/models`.
-
-Document uploads run asynchronously after their transactional version record is created. Groq (default model `llama-3.3-70b-versatile`) handles chat and document summaries. Embeddings use the local Ollama `nomic-embed-text` model by default, so no embedding API key is needed. Docker Compose starts Ollama and downloads the model automatically on first startup; the first startup takes longer while the model is downloaded. Ollama is available on host `localhost:11434` for both Docker and native development. The model produces 768-dimensional vectors, and the Atlas vector index setup uses the configured `EMBEDDING_DIMENSIONS`. If documents were previously embedded with a different model or dimension, re-upload them after updating the Atlas index so their stored vectors are regenerated.
-
-Uploads use multipart field `file` and an optional `groupId`. The document API also exposes `GET /api/documents` to list the signed-in user's active documents, `GET /api/documents/:id/status`, `GET /api/documents/:id/file`, `DELETE /api/documents/:id`, and `DELETE /api/documents/groups/:groupId`; each requires the authenticated cookie.
-
-Chat uses `POST /api/chat/sessions/:sessionId/messages` with a `message` and optional `documentIds`. The authenticated endpoint streams `retrieval`, `token`, and `done` SSE events. Hybrid retrieval uses the Atlas vector and text indexes, verifies candidate document versions against the primary collection, fuses ranks, and abstains when evidence scores are weak.
-
-## Docker Compose
-
-With `.env` configured, build and start the stack with:
-
-```sh
-docker compose up --build
+```powershell
+npm install
+npm run setup:replica-set --workspace @doculens/backend
 ```
 
-The compose stack starts Ollama for local embeddings but does not start MongoDB. Configure MongoDB separately; Docker reaches a host-local MongoDB through `DOCKER_MONGODB_URI`. Uploaded files persist in the `backend_storage` Docker volume across container rebuilds; avoid `docker compose down -v` if you want to keep them.
+The setup script only initializes MongoDB when `MONGODB_URI` points to localhost and does not erase existing database files.
 
-## Atlas Search indexes
+### 3. Build and start
 
-Run the idempotent index setup script after configuring `.env`:
+```powershell
+docker compose up --build -d
+```
 
-```sh
+On first startup, Ollama downloads the embedding model; this can take a while. Check service status and backend health:
+
+```powershell
+docker compose ps
+Invoke-WebRequest http://localhost:4000/health
+```
+
+Open the app:
+
+- **Frontend:** [http://localhost:3000](http://localhost:3000)
+- **Workspace:** [http://localhost:3000/workspace](http://localhost:3000/workspace)
+- **Backend health:** [http://localhost:4000/health](http://localhost:4000/health)
+- **Ollama (host):** `http://localhost:11434`
+
+Use `docker compose logs -f backend frontend` to follow application logs. `docker compose down` stops the services while retaining named volumes. **Do not use `docker compose down -v` unless you intend to delete uploaded files and downloaded Ollama models.**
+
+## Local development
+
+1. Complete [environment setup](#1-configure-environment-variables) and [MongoDB replica-set setup](#2-configure-mongodb-transactions).
+2. Install dependencies:
+   ```powershell
+   npm install
+   ```
+3. Install and start Ollama on the host, then pull the embedding model:
+   ```powershell
+   ollama pull nomic-embed-text
+   ```
+4. Start both applications:
+   ```powershell
+   npm run dev
+   ```
+
+The frontend runs on port `3000`; the API runs on port `4000`. For native development, the default embedding URL is `http://localhost:11434/v1`. MongoDB and the configured LLM provider must also be reachable.
+
+## Configuration reference
+
+The root `.env.example` documents the complete environment. Important settings:
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection used by local development and setup scripts. |
+| `DOCKER_MONGODB_URI` | MongoDB connection used by the backend container; use `host.docker.internal` for host MongoDB. |
+| `JWT_SECRET` | Required signing secret; must be at least 32 bytes. |
+| `GROQ_API_KEY` / `LLM_API_KEY` | LLM credential for summaries, suggested questions, and chat. `GROQ_API_KEY` is checked first. |
+| `LLM_API_BASE_URL` / `GROQ_API_BASE_URL` | OpenAI-compatible chat-completions base URL. |
+| `LLM_MODEL` / `GROQ_MODEL` | Model name; `LLM_MODEL` takes precedence. |
+| `EMBEDDING_PROVIDER` | `ollama` (default) or `openai-compatible`. |
+| `EMBEDDING_API_BASE_URL` | Embedding API base URL; defaults to local Ollama for native development. |
+| `EMBEDDING_MODEL` | Embedding model; defaults to `nomic-embed-text` with Ollama. |
+| `EMBEDDING_DIMENSIONS` | Vector size; defaults to `768` for Ollama. Must match the configured vector index. |
+| `EMBEDDING_API_KEY` | Required only when `EMBEDDING_PROVIDER=openai-compatible`. |
+| `FRONTEND_URL` | Allowed frontend origin; defaults to `http://localhost:3000`. |
+
+Compose uses the `DOCKER_EMBEDDING_*` settings to connect the backend to the Ollama service by its Compose hostname.
+
+## API overview
+
+Protected endpoints require the authenticated HTTP-only cookie.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/register` | Create an account and sign in. |
+| `POST` | `/api/auth/login` | Sign in. |
+| `POST` | `/api/auth/logout` | Sign out. |
+| `GET` | `/api/auth/me` | Return the current account. |
+| `GET` | `/api/documents` | List active documents with grouped version data, brief, security flags, and aggregated table/chunk counts. |
+| `POST` | `/api/documents/upload` | Upload a document as multipart field `file`; optional `groupId`. |
+| `GET` | `/api/documents/groups/:groupId/compare` | Compare the ready active version to its immediate predecessor; the 2–3 sentence change summary is cached. |
+| `GET` | `/api/documents/:id/status` | Read ingestion status. |
+| `GET` | `/api/documents/:id/file` | Stream the original file. |
+| `DELETE` | `/api/documents/:id` | Delete a document. |
+| `DELETE` | `/api/documents/groups/:groupId` | Delete a document group. |
+| `POST` | `/api/chat/sessions/:sessionId/messages` | Send a message and receive an SSE response; optional `documentIds`. |
+| `GET` | `/health` | Check API and MongoDB connectivity. |
+
+Chat SSE events include `retrieval` (citations and retrieval trace), `token`, `done`, and `error`.
+
+The document list omits chunk text and embeddings; `chunkCount` and `tableCount` are calculated in the aggregation. Comparison sections include `text`, `contentType`, and `pageNumber` (plus `sectionHeading` when available), with at most 100 added and 100 removed sections returned. `omittedSections` reports any results beyond those limits.
+
+## Search indexes
+
+Chat vector retrieval requires MongoDB Vector Search support. The text-retrieval path uses Atlas Search and falls back to a tenant-scoped regular-expression search when its text index is unavailable.
+
+To create or update the required indexes on a MongoDB deployment that supports them, set `MONGODB_URI` to that deployment and run:
+
+```powershell
 npm run setup:indexes --workspace @doculens/backend
 ```
 
-It creates the `chunk_vector_index` and `chunk_text_index` indexes on the `documentchunks` collection when they are missing.
+The script manages `chunk_vector_index` and `chunk_text_index` on the `documentchunks` collection. If you change the embedding model or dimensions, update the vector index and re-upload documents so their embeddings are regenerated.
+
+## Quality checks
+
+Run the checks from the repository root:
+
+```powershell
+npm run typecheck
+npm run test
+npm run build
+npm run lint --workspace @doculens/frontend
+```
+
+## Current UI and API scope
+
+The current web UI includes registration/login, document upload and status, a persistent document list, structured briefs, original-file access, and sign-out.
+
+The backend chat and version-comparison endpoints are implemented, but the web UI does not yet provide chat or comparison screens. There are also no API routes yet for creating or listing chat sessions; the message endpoint expects an existing session ID.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Backend cannot connect to MongoDB in Docker | Use `DOCKER_MONGODB_URI` with `host.docker.internal`, not container `localhost`. |
+| `Transaction numbers are only allowed...` | Configure MongoDB as a replica set, restart it, then run the setup script. |
+| Upload or summary fails | Check backend logs, `GROQ_API_KEY`/`LLM_API_KEY`, and that the configured model is allowed for your key. |
+| Embedding request fails | Confirm Ollama is running and `nomic-embed-text` is pulled, or configure a compatible provider and its API key. |
+| Chat returns no relevant sources | Confirm the document is ready, Atlas Vector Search is available, indexes are built, and the active document has been embedded. |
+| Original file cannot be opened | Check that the document's file exists in `backend_storage`. If it was uploaded before persistent storage was configured and is missing, upload it again. |
+| Scanned PDF has no extracted text | The current parser extracts embedded PDF text; OCR for image-only/scanned pages is not implemented. |
+
+## Repository layout
+
+```text
+backend/
+  src/routes/             Authentication, document, and chat APIs
+  src/services/ingestion/ File storage, parsing, chunking, AI, and pipeline
+  src/services/rag/       Search, ranking fusion, and grounded streaming
+  src/models/             Mongoose models
+  src/scripts/            Replica-set and search-index setup
+frontend/
+  src/app/                Landing page and document workspace
+docker-compose.yml        Frontend, backend, Ollama, and persistent volumes
+Dockerfile                Multi-stage frontend/backend image builds
+```

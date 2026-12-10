@@ -1,5 +1,18 @@
 import { model, Schema, Types, type HydratedDocument } from "mongoose";
 
+export interface DocumentKeyMetric {
+  label: string;
+  value: string;
+}
+
+export interface DocumentBrief {
+  tldr: string;
+  documentType: string;
+  keyMetrics: DocumentKeyMetric[];
+  keyEntities: string[];
+  suggestedQuestions: string[];
+}
+
 export type DocumentStatus =
   | "uploading"
   | "parsing_tables"
@@ -20,6 +33,8 @@ export interface DocumentRecord {
   isActiveVersion: boolean;
   status: DocumentStatus;
   pipelineRevision: number;
+  brief?: DocumentBrief;
+  versionDeltaSummary?: string;
   summary: string;
   suggestedQuestions: string[];
   securityFlags: string[];
@@ -28,6 +43,25 @@ export interface DocumentRecord {
 }
 
 export type DocumentRecordDocument = HydratedDocument<DocumentRecord>;
+
+const keyMetricSchema = new Schema<DocumentKeyMetric>(
+  {
+    label: { type: String, required: true, trim: true },
+    value: { type: String, required: true, trim: true },
+  },
+  { _id: false },
+);
+
+const documentBriefSchema = new Schema<DocumentBrief>(
+  {
+    tldr: { type: String, required: true, trim: true },
+    documentType: { type: String, required: true, trim: true },
+    keyMetrics: { type: [keyMetricSchema], default: [] },
+    keyEntities: { type: [String], default: [] },
+    suggestedQuestions: { type: [String], required: true },
+  },
+  { _id: false },
+);
 
 const documentSchema = new Schema<DocumentRecord>({
   groupId: { type: Schema.Types.ObjectId, ref: "DocumentGroup", required: true, index: true },
@@ -45,6 +79,8 @@ const documentSchema = new Schema<DocumentRecord>({
     required: true,
   },
   pipelineRevision: { type: Number, default: 0, required: true },
+  brief: { type: documentBriefSchema, default: undefined },
+  versionDeltaSummary: { type: String, default: "" },
   summary: { type: String, default: "" },
   suggestedQuestions: { type: [String], default: [] },
   securityFlags: { type: [String], default: [] },
@@ -53,5 +89,7 @@ const documentSchema = new Schema<DocumentRecord>({
 });
 
 documentSchema.index({ userId: 1, groupId: 1, isActiveVersion: 1 });
+documentSchema.index({ userId: 1, groupId: 1, versionNumber: 1 });
+documentSchema.index({ userId: 1, isActiveVersion: 1, createdAt: -1 });
 
 export const Document = model<DocumentRecord>("Document", documentSchema);
