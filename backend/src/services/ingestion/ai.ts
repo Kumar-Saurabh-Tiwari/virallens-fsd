@@ -10,18 +10,23 @@ export async function generateEmbeddings(texts: readonly string[]): Promise<numb
   if (texts.length === 0) {
     return [];
   }
-  const apiKey = process.env.EMBEDDING_API_KEY;
-  if (apiKey === undefined || apiKey.length === 0) {
-    throw new Error("EMBEDDING_API_KEY is required to process uploaded documents.");
+  const settings = getEmbeddingSettings();
+  if (settings.provider === "openai-compatible" && settings.apiKey === undefined) {
+    throw new Error("EMBEDDING_API_KEY is required when EMBEDDING_PROVIDER=openai-compatible.");
+  }
+
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (settings.apiKey !== undefined) {
+    headers.authorization = `Bearer ${settings.apiKey}`;
   }
 
   const response = await fetchJson(
-    `${getApiBaseUrl("EMBEDDING_API_BASE_URL")}/embeddings`,
+    `${settings.baseUrl}/embeddings`,
     {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers,
       body: JSON.stringify({
-        model: process.env.EMBEDDING_MODEL ?? "text-embedding-3-small",
+        model: settings.model,
         input: texts,
       }),
     },
@@ -50,10 +55,24 @@ export async function generateEmbeddings(texts: readonly string[]): Promise<numb
   if (indexed.length !== texts.length || indexed.some((entry, index) => entry.index !== index)) {
     throw new Error("Embedding service returned an incomplete batch.");
   }
-  if (indexed.some((entry) => entry.embedding.length !== 1536)) {
-    throw new Error("Embeddings must contain 1536 dimensions to match the Atlas vector index.");
+  if (indexed.some((entry) => entry.embedding.length !== settings.dimensions)) {
+    throw new Error(
+      `Embeddings must contain ${settings.dimensions} dimensions to match the Atlas vector index.`,
+    );
   }
   return indexed.map((entry) => entry.embedding);
+}
+
+export function hasConfiguredLlm(): boolean {
+  return getLlmApiKey() !== undefined;
+}
+
+export function hasConfiguredEmbeddingProvider(): boolean {
+  const provider = process.env.EMBEDDING_PROVIDER?.trim() || "ollama";
+  return (
+    provider === "ollama" ||
+    (provider === "openai-compatible" && getEmbeddingApiKey() !== undefined)
+  );
 }
 
 export async function generateDocumentBrief(sourceText: string): Promise<DocumentBrief> {
@@ -63,7 +82,7 @@ export async function generateDocumentBrief(sourceText: string): Promise<Documen
   }
 
   const response = await fetchJson(
-    `${getApiBaseUrl("LLM_API_BASE_URL")}/chat/completions`,
+    `${getLlmApiBaseUrl()}/chat/completions`,
     {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
@@ -113,16 +132,56 @@ async function fetchJson(url: string, init: RequestInit): Promise<unknown> {
   return (await response.json()) as unknown;
 }
 
-function getApiBaseUrl(variable: "LLM_API_BASE_URL" | "EMBEDDING_API_BASE_URL"): string {
-  const value =
-    variable === "LLM_API_BASE_URL"
-      ? process.env.LLM_API_BASE_URL ?? process.env.GROQ_API_BASE_URL ?? "https://api.groq.com/openai/v1"
-      : process.env.EMBEDDING_API_BASE_URL ?? "https://api.openai.com/v1";
-  return value.replace(/\/+$/, "");
+type EmbeddingProvider = "ollama" | "openai-compatible";
+
+interface EmbeddingSettings {
+  provider: EmbeddingProvider;
+  apiKey: string | undefined;
+  baseUrl: string;
+  model: string;
+  dimensions: number;
+}
+
+function getEmbeddingSettings(): EmbeddingSettings {
+  const provider = process.env.EMBEDDING_PROVIDER?.trim() || "ollama";
+  if (provider !== "ollama" && provider !== "openai-compatible") {
+    throw new Error("EMBEDDING_PROVIDER must be either 'ollama' or 'openai-compatible'.");
+  }
+
+  const defaultDimensions = provider === "ollama" ? "768" : "1536";
+  const dimensions = Number(process.env.EMBEDDING_DIMENSIONS ?? defaultDimensions);
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new Error("EMBEDDING_DIMENSIONS must be a positive integer.");
+  }
+
+  return {
+    provider,
+    apiKey: provider === "openai-compatible" ? getEmbeddingApiKey() : undefined,
+    baseUrl: (
+      process.env.EMBEDDING_API_BASE_URL?.trim() ||
+      (provider === "ollama" ? "http://localhost:11434/v1" : "https://api.openai.com/v1")
+    ).replace(/\/+$/, ""),
+    model:
+      process.env.EMBEDDING_MODEL?.trim() ||
+      (provider === "ollama" ? "nomic-embed-text" : "text-embedding-3-small"),
+    dimensions,
+  };
+}
+
+function getEmbeddingApiKey(): string | undefined {
+  return process.env.EMBEDDING_API_KEY?.trim() || undefined;
 }
 
 function getLlmApiKey(): string | undefined {
   return process.env.GROQ_API_KEY?.trim() || process.env.LLM_API_KEY?.trim();
+}
+
+function getLlmApiBaseUrl(): string {
+  return (
+    process.env.LLM_API_BASE_URL ??
+    process.env.GROQ_API_BASE_URL ??
+    "https://api.groq.com/openai/v1"
+  ).replace(/\/+$/, "");
 }
 
 function getLlmModel(): string {

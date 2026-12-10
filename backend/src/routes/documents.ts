@@ -9,6 +9,7 @@ import { Document } from "../models/document.js";
 import { DocumentChunk } from "../models/documentChunk.js";
 import { DocumentGroup, normalizeCanonicalKey } from "../models/documentGroup.js";
 import { requireAuth } from "./auth.js";
+import { hasConfiguredEmbeddingProvider, hasConfiguredLlm } from "../services/ingestion/ai.js";
 import {
   getAllowedExtension,
   getStoredFilePath,
@@ -86,9 +87,10 @@ router.post("/upload", requireAuth, upload.single("file"), async (request, respo
     response.status(400).json({ error: "Filename must contain at least one letter or number." });
     return;
   }
-  if (!hasConfiguredAiCredentials()) {
+  if (!hasConfiguredLlm() || !hasConfiguredEmbeddingProvider()) {
     response.status(503).json({
-      error: "LLM_API_KEY and EMBEDDING_API_KEY must be configured before uploading documents.",
+      error:
+        "Configure GROQ_API_KEY (or LLM_API_KEY) and an embedding provider before uploading documents. Ollama is the default embedding provider.",
     });
     return;
   }
@@ -419,17 +421,6 @@ function getMimeType(extension: string): string {
     default:
       return "text/plain; charset=utf-8";
   }
-}
-
-function hasConfiguredAiCredentials(): boolean {
-  const llmKey = process.env.LLM_API_KEY;
-  const embeddingKey = process.env.EMBEDDING_API_KEY;
-  return (
-    llmKey !== undefined &&
-    llmKey.trim().length > 0 &&
-    embeddingKey !== undefined &&
-    embeddingKey.trim().length > 0
-  );
 }
 
 function isDuplicateKeyError(error: unknown): boolean {

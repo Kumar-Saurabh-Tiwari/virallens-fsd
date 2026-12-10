@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Types } from "mongoose";
 
@@ -28,7 +28,7 @@ export async function persistUpload(
   extension: string,
   buffer: Buffer,
 ): Promise<string> {
-  const relativePath = resolve(userId.toHexString(), documentId.toHexString(), `${randomUUID()}${extension}`);
+  const relativePath = join(userId.toHexString(), documentId.toHexString(), `${randomUUID()}${extension}`);
   const absolutePath = resolve(storageRoot, relativePath);
   assertContainedPath(absolutePath);
   await mkdir(dirname(absolutePath), { recursive: true });

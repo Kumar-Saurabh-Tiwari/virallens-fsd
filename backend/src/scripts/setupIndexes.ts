@@ -8,6 +8,7 @@ dotenv.config({ path: resolve(process.cwd(), "../.env") });
 dotenv.config({ path: resolve(process.cwd(), ".env"), override: false });
 
 type NamedSearchIndexDescription = SearchIndexDescription & { name: string };
+const embeddingDimensions = getEmbeddingDimensions();
 
 const indexDefinitions: ReadonlyArray<NamedSearchIndexDescription> = [
   {
@@ -15,7 +16,7 @@ const indexDefinitions: ReadonlyArray<NamedSearchIndexDescription> = [
     type: "vectorSearch",
     definition: {
       fields: [
-        { type: "vector", path: "embedding", numDimensions: 1536, similarity: "cosine" },
+        { type: "vector", path: "embedding", numDimensions: embeddingDimensions, similarity: "cosine" },
         { type: "filter", path: "userId" },
         { type: "filter", path: "documentId" },
         { type: "filter", path: "isActiveVersion" },
@@ -62,6 +63,17 @@ async function setupIndexes(): Promise<void> {
     const existing = existingIndexes.get(index.name);
     if (existing !== undefined) {
       if (
+        index.name === "chunk_vector_index" &&
+        getVectorDimensions(existing) !== embeddingDimensions
+      ) {
+        await collection.updateSearchIndex(index.name, index.definition);
+        logger.info(
+          { index: index.name, dimensions: embeddingDimensions },
+          "Updated Atlas vector index dimensions",
+        );
+        continue;
+      }
+      if (
         index.name === "chunk_text_index" &&
         !hasSectionHeadingMapping(existing)
       ) {
@@ -76,6 +88,26 @@ async function setupIndexes(): Promise<void> {
     await collection.createSearchIndex(index);
     logger.info({ index: index.name }, "Created Atlas Search index");
   }
+}
+
+function getEmbeddingDimensions(): number {
+  const configured = Number(process.env.EMBEDDING_DIMENSIONS ?? "768");
+  if (!Number.isInteger(configured) || configured <= 0) {
+    throw new Error("EMBEDDING_DIMENSIONS must be a positive integer.");
+  }
+  return configured;
+}
+
+function getVectorDimensions(index: unknown): number | undefined {
+  const definition = getProperty(index, "latestDefinition") ?? getProperty(index, "definition");
+  if (!isRecord(definition) || !Array.isArray(definition.fields)) {
+    return undefined;
+  }
+  const vectorField = definition.fields.find(
+    (field) => isRecord(field) && field.path === "embedding" && field.type === "vector",
+  );
+  const dimensions = getProperty(vectorField, "numDimensions");
+  return typeof dimensions === "number" ? dimensions : undefined;
 }
 
 function hasSectionHeadingMapping(index: unknown): boolean {

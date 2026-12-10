@@ -45,15 +45,15 @@ export default function Home() {
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
               A clear, citation-first workspace for asking questions across your documents.
             </p>
-            <button
+            <Link
+              href="/workspace"
               className="mt-9 inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-medium shadow-[0_12px_60px_-24px_rgba(34,211,238,0.5)] transition hover:border-cyan-200/40 hover:bg-white/[0.12]"
-              type="button"
             >
               <Upload size={17} aria-hidden="true" />
               Start with your documents
               <ArrowUpRight size={16} aria-hidden="true" className="text-slate-400" />
-            </button>
-            <p className="mt-3 text-xs text-slate-500">PDF, DOCX, and TXT · Your files remain private</p>
+            </Link>
+            <p className="mt-3 text-xs text-slate-500">PDF, DOCX, TXT, and Markdown · Your files remain private</p>
           </motion.div>
 
           <motion.div

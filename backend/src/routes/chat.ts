@@ -6,6 +6,10 @@ import { logger } from "../logger.js";
 import { ChatMessage } from "../models/chatMessage.js";
 import { ChatSession } from "../models/chatSession.js";
 import { requireAuth } from "./auth.js";
+import {
+  hasConfiguredEmbeddingProvider,
+  hasConfiguredLlm,
+} from "../services/ingestion/ai.js";
 import { retrieveChunks } from "../services/rag/retrieval.js";
 import { streamGroundedAnswer } from "../services/rag/streaming.js";
 import type { FusedChunk } from "../services/rag/types.js";
@@ -50,9 +54,10 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
     response.status(400).json({ error: "Invalid chat message.", issues: parsedBody.error.issues });
     return;
   }
-  if (!hasConfiguredAiCredentials()) {
+  if (!hasConfiguredLlm() || !hasConfiguredEmbeddingProvider()) {
     response.status(503).json({
-      error: "LLM_API_KEY and EMBEDDING_API_KEY must be configured before using chat.",
+      error:
+        "Configure GROQ_API_KEY (or LLM_API_KEY) and an embedding provider before using chat. Ollama is the default embedding provider.",
     });
     return;
   }
@@ -204,17 +209,6 @@ function parseObjectId(value: string | string[] | undefined): Types.ObjectId | u
     return undefined;
   }
   return new Types.ObjectId(value);
-}
-
-function hasConfiguredAiCredentials(): boolean {
-  const llmKey = process.env.LLM_API_KEY;
-  const embeddingKey = process.env.EMBEDDING_API_KEY;
-  return (
-    llmKey !== undefined &&
-    llmKey.trim().length > 0 &&
-    embeddingKey !== undefined &&
-    embeddingKey.trim().length > 0
-  );
 }
 
 export default router;
