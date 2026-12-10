@@ -1,101 +1,190 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, FileText, Search, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import {
+  ArrowUpRight,
+  FileCheck2,
+  FileText,
+  ScanSearch,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import RagDemoCard from "../components/home/RagDemoCard";
 
 const features = [
-  { icon: Search, label: "Grounded answers", detail: "Responses linked to your sources" },
-  { icon: ShieldCheck, label: "Private by design", detail: "Your documents stay yours" },
-  { icon: FileText, label: "Source citations", detail: "Find the page behind every answer" },
+  {
+    icon: ScanSearch,
+    label: "Answers with evidence",
+    detail: "Search meaning, not just keywords. Every response traces back to its source.",
+    tone: "cyan",
+  },
+  {
+    icon: FileCheck2,
+    label: "Built for long documents",
+    detail: "Surface clauses, tables, dates, and the details hidden in dense files.",
+    tone: "violet",
+  },
+  {
+    icon: ShieldCheck,
+    label: "Your files stay yours",
+    detail: "Private document spaces with access scoped to your account.",
+    tone: "emerald",
+  },
 ];
+
+const containerVariants = {
+  hidden: {},
+  visible: {
+    transition: { staggerChildren: 0.12 },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { type: "spring" as const, stiffness: 190, damping: 24 },
+  },
+};
 
 export default function Home() {
   const reduceMotion = useReducedMotion();
 
   return (
-    <main className="relative min-h-screen overflow-hidden px-6 py-8 text-white sm:px-10 lg:px-16">
+    <main className="relative min-h-screen overflow-hidden bg-[#07080D] px-5 py-6 text-white sm:px-8 sm:py-8 lg:px-14">
       <div aria-hidden="true" className="aurora pointer-events-none fixed inset-0 -z-10" />
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl flex-col">
+      <div className="mx-auto max-w-7xl">
         <header className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3" aria-label="DocuLens home">
-            <span className="grid size-10 place-items-center rounded-xl border border-white/10 bg-white/[0.06] text-cyan-200">
-              <Sparkles size={19} aria-hidden="true" />
+            <span className="grid size-10 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+              <Sparkles size={18} aria-hidden="true" />
             </span>
             <span className="text-lg font-semibold tracking-tight">DocuLens</span>
           </Link>
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300">
+          <span className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.025] px-3.5 py-2 text-[11px] text-slate-400 sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-cyan-200 shadow-[0_0_10px_rgba(103,232,249,0.65)]" />
             Private document intelligence
           </span>
         </header>
 
-        <section className="grid flex-1 items-center gap-14 py-20 lg:grid-cols-[1.05fr_0.95fr]">
-          <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.6 }}
-          >
-            <p className="mb-5 text-sm font-medium tracking-wide text-cyan-200">YOUR KNOWLEDGE, IN FOCUS</p>
-            <h1 className="max-w-2xl text-5xl font-semibold leading-[1.08] tracking-[-0.045em] sm:text-6xl">
-              Get to the answer.
-              <span className="block bg-gradient-to-r from-cyan-200 to-violet-300 bg-clip-text text-transparent">
-                Keep the source.
-              </span>
-            </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
-              A clear, citation-first workspace for asking questions across your documents.
-            </p>
-            <Link
-              href="/workspace"
-              className="mt-9 inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.08] px-5 py-3.5 text-sm font-medium shadow-[0_12px_60px_-24px_rgba(34,211,238,0.5)] transition hover:border-cyan-200/40 hover:bg-white/[0.12]"
-            >
-              <Upload size={17} aria-hidden="true" />
-              Start with your documents
-              <ArrowUpRight size={16} aria-hidden="true" className="text-slate-400" />
-            </Link>
-            <p className="mt-3 text-xs text-slate-500">PDF, DOCX, TXT, and Markdown · Your files remain private</p>
-          </motion.div>
-
+        <section className="grid items-center gap-12 pb-16 pt-16 sm:pt-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14 lg:pb-20 lg:pt-24">
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.65, delay: reduceMotion ? 0 : 0.12 }}
-            className="rounded-3xl border border-white/10 bg-slate-950/50 p-5 shadow-2xl shadow-cyan-950/20 backdrop-blur-2xl sm:p-7"
+            transition={{ type: "spring", stiffness: 170, damping: 23, delay: 0.05 }}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-5">
-              <div>
-                <p className="text-sm font-medium text-slate-100">A more grounded way to explore</p>
-                <p className="mt-1 text-xs text-slate-500">Built around your source material</p>
-              </div>
-              <span className="rounded-lg border border-cyan-100/10 bg-cyan-100/[0.06] p-2 text-cyan-200">
-                <FileText size={17} aria-hidden="true" />
+            <p className="mb-5 inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.19em] text-cyan-100/80">
+              <span className="h-px w-6 bg-cyan-100/60" />
+              YOUR KNOWLEDGE, IN FOCUS
+            </p>
+            <h1 className="max-w-xl text-[2.8rem] font-semibold leading-[1.06] tracking-[-0.055em] sm:text-6xl xl:text-[4.25rem]">
+              Find the answer.
+              <span className="mt-1 block bg-gradient-to-r from-cyan-100 via-sky-200 to-violet-300 bg-clip-text text-transparent">
+                Keep the source.
               </span>
+            </h1>
+            <p className="mt-6 max-w-lg text-sm leading-7 text-slate-400 sm:text-base">
+              Explore contracts, reports, and manuals with clear answers connected to the exact evidence behind them.
+            </p>
+            <div className="mt-8">
+              <MagneticCta reduceMotion={Boolean(reduceMotion)} />
             </div>
-            <div className="space-y-3 pt-5">
-              {features.map(({ icon: Icon, label, detail }, index) => (
-                <div
-                  className="flex items-center gap-4 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4"
-                  key={label}
-                >
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-cyan-100">
-                    <Icon size={18} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-100">{label}</p>
-                    <p className="mt-1 text-xs text-slate-400">{detail}</p>
-                  </div>
-                  <span className="text-xs tabular-nums text-slate-600">0{index + 1}</span>
-                </div>
-              ))}
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] text-slate-600 sm:text-[11px]">
+              <span>PDF, DOCX, TXT, Markdown</span>
+              <span aria-hidden="true" className="size-1 rounded-full bg-slate-700" />
+              <span>Private by design</span>
             </div>
           </motion.div>
+
+          <RagDemoCard />
         </section>
 
-        <footer className="flex items-center justify-between border-t border-white/[0.08] py-5 text-xs text-slate-500">
+        <motion.section
+          variants={containerVariants}
+          initial={reduceMotion ? false : "hidden"}
+          whileInView={reduceMotion ? undefined : "visible"}
+          viewport={{ once: true, amount: 0.22 }}
+          aria-labelledby="features-heading"
+          className="pb-16"
+        >
+          <motion.div variants={itemVariants} className="mb-5 flex items-end justify-between gap-5">
+            <div>
+              <p className="text-[10px] font-medium tracking-[0.17em] text-slate-500">A CLEARER WAY TO WORK</p>
+              <h2 id="features-heading" className="mt-2 text-xl font-medium tracking-tight text-slate-100 sm:text-2xl">
+                Built around the documents that matter.
+              </h2>
+            </div>
+            <span className="hidden text-xs text-slate-600 sm:block">Explore with confidence</span>
+          </motion.div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {features.map(({ icon: Icon, label, detail, tone }, index) => (
+              <motion.article
+                key={label}
+                variants={itemVariants}
+                whileHover={reduceMotion ? undefined : { y: -4, borderColor: "rgba(103,232,249,0.24)" }}
+                transition={{ type: "spring", stiffness: 300, damping: 22 }}
+                className="group relative overflow-hidden rounded-2xl border border-white/[0.075] bg-white/[0.025] p-5 transition-shadow hover:shadow-[0_18px_48px_-32px_rgba(34,211,238,0.35)] sm:p-6"
+              >
+                <span
+                  className={`grid size-10 place-items-center rounded-xl border ${
+                    tone === "violet"
+                      ? "border-violet-200/10 bg-violet-200/[0.06] text-violet-100"
+                      : tone === "emerald"
+                        ? "border-emerald-200/10 bg-emerald-200/[0.05] text-emerald-100"
+                        : "border-cyan-100/10 bg-cyan-100/[0.05] text-cyan-100"
+                  }`}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <p className="mt-5 text-sm font-medium text-slate-100">{label}</p>
+                <p className="mt-2 max-w-sm text-xs leading-5 text-slate-500">{detail}</p>
+                <span className="absolute right-5 top-6 font-mono text-[10px] text-slate-700">0{index + 1}</span>
+              </motion.article>
+            ))}
+          </div>
+        </motion.section>
+
+        <footer className="flex flex-col gap-2 border-t border-white/[0.07] py-5 text-[10px] text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:text-xs">
           <span>Thoughtful answers, with evidence.</span>
-          <span>DocuLens · 2026</span>
+          <span>DocuLens · Your source, always in view.</span>
         </footer>
       </div>
     </main>
+  );
+}
+
+function MagneticCta({ reduceMotion }: { reduceMotion: boolean }) {
+  const rawX = useMotionValue(0);
+  const rawY = useMotionValue(0);
+  const x = useSpring(rawX, { stiffness: 260, damping: 20, mass: 0.35 });
+  const y = useSpring(rawY, { stiffness: 260, damping: 20, mass: 0.35 });
+
+  return (
+    <motion.div
+      style={reduceMotion ? undefined : { x, y }}
+      onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
+        if (reduceMotion) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        rawX.set((event.clientX - (bounds.left + bounds.width / 2)) * 0.11);
+        rawY.set((event.clientY - (bounds.top + bounds.height / 2)) * 0.13);
+      }}
+      onPointerLeave={() => {
+        rawX.set(0);
+        rawY.set(0);
+      }}
+      className="inline-flex"
+    >
+      <Link
+        href="/workspace"
+        className="group inline-flex items-center gap-3 rounded-xl border border-cyan-100/20 bg-cyan-100/[0.08] px-5 py-3.5 text-sm font-medium text-cyan-50 shadow-[0_12px_60px_-28px_rgba(34,211,238,0.44)] transition-colors hover:border-cyan-100/40 hover:bg-cyan-100/[0.13] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-100"
+      >
+        <FileText size={16} aria-hidden="true" />
+        Open your workspace
+        <ArrowUpRight className="text-cyan-100/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" size={15} aria-hidden="true" />
+      </Link>
+    </motion.div>
   );
 }

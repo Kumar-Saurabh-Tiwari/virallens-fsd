@@ -2,7 +2,7 @@
 
 :root {
   color-scheme: dark;
-  --background: #070a12;
+  --background: #07080d;
   --foreground: #f8fafc;
 }
 
@@ -20,10 +20,11 @@ body {
 
 .aurora {
   background:
-    radial-gradient(ellipse at 15% 20%, rgb(14 116 144 / 17%), transparent 42%),
-    radial-gradient(ellipse at 82% 18%, rgb(109 40 217 / 16%), transparent 40%),
-    radial-gradient(ellipse at 50% 95%, rgb(8 47 73 / 20%), transparent 45%);
+    radial-gradient(ellipse at 15% 20%, rgb(14 116 144 / 13%), transparent 42%),
+    radial-gradient(ellipse at 82% 18%, rgb(109 40 217 / 13%), transparent 40%),
+    radial-gradient(ellipse at 50% 95%, rgb(8 47 73 / 16%), transparent 45%);
   transform: translateZ(0);
+  will-change: transform, opacity;
   animation: aurora-drift 24s ease-in-out infinite alternate;
 }
 

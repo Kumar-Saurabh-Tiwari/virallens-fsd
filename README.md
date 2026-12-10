@@ -19,7 +19,7 @@ An AI-assisted document workspace with secure accounts, asynchronous ingestion, 
 
 ## What is DocuLens?
 
-DocuLens turns uploaded documents into searchable, summarized content. The web workspace handles account access, uploads, processing progress, document summaries, suggested questions, and opening original files. The backend also provides a streaming, document-grounded chat API with citation metadata.
+DocuLens turns uploaded documents into searchable, summarized content. The landing page includes an interactive RAG walkthrough; the workspace adds animated ingestion progress, document summaries, filters, and a responsive vault. The backend also provides a streaming, document-grounded chat API with citation metadata.
 
 > **Current scope:** The chat API is implemented, but the web app does not yet include a chat screen or chat-session creation/history endpoints. See [Current UI and API scope](#current-ui-and-api-scope).
 
@@ -30,6 +30,9 @@ DocuLens turns uploaded documents into searchable, summarized content. The web w
 - Register, sign in, and sign out with an HTTP-only authentication cookie.
 - Upload PDF, DOCX, TXT, and Markdown files up to **25 MB**.
 - Follow processing states from upload through parsing, chunking, embedding, and summary generation.
+- Watch the active scan visualize table extraction, semantic chunking, vector indexing, and brief generation.
+- Browse a collapsible, resizable document vault with search, quick filters, and a mobile drawer.
+- Select ready documents as a visible chat-context scope.
 - Browse the signed-in user's active documents after a page refresh.
 - Read a structured brief with a two-sentence TL;DR, document type, up to six key metrics, up to five entities, and three suggested questions.
 - Open or download the original uploaded file.
@@ -52,6 +55,11 @@ DocuLens turns uploaded documents into searchable, summarized content. The web w
 - Combine vector and text rankings, verify results against the user's active document versions, and abstain when evidence is weak.
 - Stream retrieval metadata, answer tokens, and completion data as Server-Sent Events (SSE).
 - Return source citations containing document name, version, page number, and source text.
+
+### Landing page
+
+- Explore an interactive, illustrative RAG sequence with query typing, source search, a streamed answer, and a highlighted citation.
+- The walkthrough is a frontend demonstration; it does not send a request to the chat API.
 
 ### Security and persistence
 
@@ -234,7 +242,7 @@ npm run lint --workspace @doculens/frontend
 
 ## Current UI and API scope
 
-The current web UI includes registration/login, document upload and status, a persistent document list, structured briefs, original-file access, and sign-out.
+The web UI includes registration/login, document upload and animated status, a persistent document vault, structured briefs, original-file access, and sign-out. The landing-page RAG sequence is illustrative. Sidebar document selections currently show the intended retrieval scope but are not connected to a chat screen.
 
 The backend chat and version-comparison endpoints are implemented, but the web UI does not yet provide chat or comparison screens. There are also no API routes yet for creating or listing chat sessions; the message endpoint expects an existing session ID.
 
