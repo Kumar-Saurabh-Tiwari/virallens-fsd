@@ -57,9 +57,9 @@ export async function generateEmbeddings(texts: readonly string[]): Promise<numb
 }
 
 export async function generateDocumentBrief(sourceText: string): Promise<DocumentBrief> {
-  const apiKey = process.env.LLM_API_KEY;
+  const apiKey = getLlmApiKey();
   if (apiKey === undefined || apiKey.length === 0) {
-    throw new Error("LLM_API_KEY is required to generate document summaries and questions.");
+    throw new Error("GROQ_API_KEY or LLM_API_KEY is required to generate document summaries and questions.");
   }
 
   const response = await fetchJson(
@@ -68,7 +68,7 @@ export async function generateDocumentBrief(sourceText: string): Promise<Documen
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({
-        model: process.env.LLM_MODEL ?? "gpt-4o-mini",
+        model: getLlmModel(),
         temperature: 0,
         response_format: { type: "json_object" },
         messages: [
@@ -114,8 +114,19 @@ async function fetchJson(url: string, init: RequestInit): Promise<unknown> {
 }
 
 function getApiBaseUrl(variable: "LLM_API_BASE_URL" | "EMBEDDING_API_BASE_URL"): string {
-  const value = process.env[variable] ?? "https://api.openai.com/v1";
+  const value =
+    variable === "LLM_API_BASE_URL"
+      ? process.env.LLM_API_BASE_URL ?? process.env.GROQ_API_BASE_URL ?? "https://api.groq.com/openai/v1"
+      : process.env.EMBEDDING_API_BASE_URL ?? "https://api.openai.com/v1";
   return value.replace(/\/+$/, "");
+}
+
+function getLlmApiKey(): string | undefined {
+  return process.env.GROQ_API_KEY?.trim() || process.env.LLM_API_KEY?.trim();
+}
+
+function getLlmModel(): string {
+  return process.env.LLM_MODEL?.trim() || process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
 }
 
 function getProperty(value: unknown, key: string): unknown {

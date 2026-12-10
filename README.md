@@ -4,7 +4,7 @@ DocuLens is a TypeScript monorepo with a Next.js frontend and an Express/Mongoos
 
 ## Local development
 
-1. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`.
+1. Copy `.env.example` to `.env`. The example uses a local MongoDB at `mongodb://localhost:27017/doculens?directConnection=true`; set `JWT_SECRET` and any AI provider keys separately.
 2. Install dependencies with `npm install`.
 3. Start both applications with `npm run dev`.
 
@@ -16,7 +16,7 @@ The API exposes `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/au
 
 Mongoose models for users, document groups, documents, chunks, chat sessions, and messages live under `backend/src/models`.
 
-Document uploads run asynchronously after their transactional version record is created. Set `LLM_API_KEY` and `EMBEDDING_API_KEY` for processing; the configurable API base URLs default to OpenAI-compatible endpoints. Embeddings must be 1536-dimensional to match the Atlas vector index.
+Document uploads run asynchronously after their transactional version record is created. Set `GROQ_API_KEY` (or `LLM_API_KEY`) for Groq/OpenAI-compatible chat completions and `EMBEDDING_API_KEY` for embeddings. Groq defaults to `llama-3.3-70b-versatile`; embeddings must be 1536-dimensional to match the Atlas vector index.
 
 Uploads use multipart field `file` and an optional `groupId`. The document API also exposes `GET /api/documents/:id/status`, `GET /api/documents/:id/file`, `DELETE /api/documents/:id`, and `DELETE /api/documents/groups/:groupId`; each requires the authenticated cookie.
 

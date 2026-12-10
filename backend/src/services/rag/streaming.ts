@@ -16,9 +16,9 @@ export async function streamGroundedAnswer(
   onToken: (token: string) => Promise<void>,
   signal: AbortSignal,
 ): Promise<string> {
-  const apiKey = process.env.LLM_API_KEY;
+  const apiKey = getLlmApiKey();
   if (apiKey === undefined || apiKey.trim().length === 0) {
-    throw new Error("LLM_API_KEY is required for chat.");
+    throw new Error("GROQ_API_KEY or LLM_API_KEY is required for chat.");
   }
 
   const response = await fetch(`${getApiBaseUrl()}/chat/completions`, {
@@ -29,7 +29,7 @@ export async function streamGroundedAnswer(
       accept: "text/event-stream",
     },
     body: JSON.stringify({
-      model: process.env.LLM_MODEL ?? "gpt-4o-mini",
+      model: getLlmModel(),
       stream: true,
       temperature: 0,
       messages: [
@@ -156,7 +156,19 @@ function readContentDelta(value: unknown): string | undefined {
 }
 
 function getApiBaseUrl(): string {
-  return (process.env.LLM_API_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/, "");
+  return (
+    process.env.LLM_API_BASE_URL ??
+    process.env.GROQ_API_BASE_URL ??
+    "https://api.groq.com/openai/v1"
+  ).replace(/\/+$/, "");
+}
+
+function getLlmModel(): string {
+  return process.env.LLM_MODEL?.trim() || process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+}
+
+function getLlmApiKey(): string | undefined {
+  return process.env.GROQ_API_KEY?.trim() || process.env.LLM_API_KEY?.trim();
 }
 
 function escapeXmlText(value: string): string {
