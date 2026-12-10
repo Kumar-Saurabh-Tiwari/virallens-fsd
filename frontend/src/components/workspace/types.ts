@@ -28,6 +28,7 @@ export interface DocumentBrief {
 
 export interface WorkspaceDocument {
   documentId: string;
+  groupId: string;
   groupTitle: string;
   filename: string;
   versionNumber: number;
@@ -38,4 +39,54 @@ export interface WorkspaceDocument {
   pageCount: number;
   tableCount: number;
   chunkCount: number;
+}
+
+export interface ChatCitation {
+  number: number;
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  versionNumber: number;
+  pageNumber: number;
+  contentType: "text" | "table";
+  quote: string;
+}
+
+export interface ReaderSection {
+  sectionId: string;
+  chunkIndex: number;
+  pageNumber: number;
+  content: string;
+  contentType: "text" | "table";
+  sectionHeading?: string;
+  tableIndex?: number;
+}
+
+export interface VersionMetadata {
+  documentId: string;
+  versionNumber: number;
+  filename: string;
+  createdAt: string;
+  pageCount: number;
+}
+
+export interface ComparedSection {
+  pageNumber: number;
+  contentType: "text" | "table";
+  text: string;
+  sectionHeading?: string;
+}
+
+export interface VersionComparison {
+  activeVersion: VersionMetadata;
+  previousVersion: VersionMetadata | null;
+  addedSections: ComparedSection[];
+  removedSections: ComparedSection[];
+  omittedSections: { added: number; removed: number };
+  changeSummary: string;
+}
+
+export interface PipelineActivity {
+  state: "idle" | "retrieving" | "generating" | "complete" | "error";
+  detail: string;
 }

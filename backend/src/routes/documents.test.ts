@@ -17,10 +17,16 @@ test("document and chat routes reject unauthenticated requests", async () => {
       fetch(baseUrl),
       fetch(`${baseUrl}/upload`, { method: "POST" }),
       fetch(`${baseUrl}/groups/0123456789abcdef01234567/compare`),
+      fetch(`${baseUrl}/0123456789abcdef01234567/sections`),
       fetch(`${baseUrl}/0123456789abcdef01234567/status`),
       fetch(`${baseUrl}/0123456789abcdef01234567/file`),
       fetch(`${baseUrl}/groups/0123456789abcdef01234567`, { method: "DELETE" }),
       fetch(`${baseUrl}/0123456789abcdef01234567`, { method: "DELETE" }),
+      fetch(`http://127.0.0.1:${address.port}/api/chat/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Workspace chat" }),
+      }),
       fetch(`http://127.0.0.1:${address.port}/api/chat/sessions/0123456789abcdef01234567/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -29,7 +35,9 @@ test("document and chat routes reject unauthenticated requests", async () => {
     ];
     const responses = await Promise.all(requests);
 
-    assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401, 401, 401, 401]);
+    assert.deepEqual(responses.map((response) => response.status), [
+      401, 401, 401, 401, 401, 401, 401, 401, 401, 401,
+    ]);
   } finally {
     server.close();
   }

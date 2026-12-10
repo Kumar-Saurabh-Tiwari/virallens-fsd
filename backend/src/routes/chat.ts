@@ -24,6 +24,11 @@ const messageSchema = z
     documentIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(100).optional(),
   })
   .strict();
+const sessionSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
 
 interface StreamCitation {
   number: number;
@@ -35,6 +40,32 @@ interface StreamCitation {
   contentType: FusedChunk["contentType"];
   quote: string;
 }
+
+router.post("/sessions", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  const parsedBody = sessionSchema.safeParse(request.body);
+  if (!parsedBody.success) {
+    response.status(400).json({ error: "Invalid chat session.", issues: parsedBody.error.issues });
+    return;
+  }
+
+  const session = await ChatSession.create({
+    userId,
+    title: parsedBody.data.title ?? "New chat",
+  });
+  response.status(201).json({
+    session: {
+      id: session._id.toHexString(),
+      title: session.title,
+      createdAt: session.createdAt,
+    },
+  });
+});
 
 router.post("/sessions/:sessionId/messages", requireAuth, async (request, response, next) => {
   const userId = request.userId;

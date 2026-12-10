@@ -32,9 +32,13 @@ DocuLens turns uploaded documents into searchable, summarized content. The landi
 - Follow processing states from upload through parsing, chunking, embedding, and summary generation.
 - Watch the active scan visualize table extraction, semantic chunking, vector indexing, and brief generation.
 - Browse a collapsible, resizable document vault with search, quick filters, and a mobile drawer.
-- Select ready documents as a visible chat-context scope.
+- Select ready documents to scope live, source-grounded chat; no selection searches all active versions.
 - Browse the signed-in user's active documents after a page refresh.
-- Read a structured brief with a two-sentence TL;DR, document type, up to six key metrics, up to five entities, and three suggested questions.
+- Read a structured brief with a two-sentence TL;DR, document type, up to six key metrics, up to five entities, and three suggested questions; send any prompt directly to chat.
+- Open a lazy-loaded document viewer with extracted text and tables, citation-targeted section highlighting, original-file mode, and a version timeline.
+- Compare the active document with its immediately preceding version in a color-coded added/removed diff.
+- Use the `Cmd+K` / `Ctrl+K` command palette to find documents, open version diffs, start a new chat, or toggle the live RAG pipeline inspector.
+- Copy assistant answers with formatted source footnotes using **Copy with citations**.
 - Open or download the original uploaded file.
 - Keep document versions grouped by normalized filename; replacing a document creates a newer version.
 - Compare a ready version with its immediate predecessor, including added/removed text and table rows; cache the generated change summary on the active version.
@@ -206,16 +210,18 @@ Protected endpoints require the authenticated HTTP-only cookie.
 | `GET` | `/api/documents` | List active documents with grouped version data, brief, security flags, and aggregated table/chunk counts. |
 | `POST` | `/api/documents/upload` | Upload a document as multipart field `file`; optional `groupId`. |
 | `GET` | `/api/documents/groups/:groupId/compare` | Compare the ready active version to its immediate predecessor; the 2–3 sentence change summary is cached. |
+| `GET` | `/api/documents/:id/sections` | Read extracted section and table content for a user-owned document version, without embeddings. |
 | `GET` | `/api/documents/:id/status` | Read ingestion status. |
 | `GET` | `/api/documents/:id/file` | Stream the original file. |
 | `DELETE` | `/api/documents/:id` | Delete a document. |
 | `DELETE` | `/api/documents/groups/:groupId` | Delete a document group. |
+| `POST` | `/api/chat/sessions` | Create an authenticated chat session. |
 | `POST` | `/api/chat/sessions/:sessionId/messages` | Send a message and receive an SSE response; optional `documentIds`. |
 | `GET` | `/health` | Check API and MongoDB connectivity. |
 
 Chat SSE events include `retrieval` (citations and retrieval trace), `token`, `done`, and `error`.
 
-The document list omits chunk text and embeddings; `chunkCount` and `tableCount` are calculated in the aggregation. Comparison sections include `text`, `contentType`, and `pageNumber` (plus `sectionHeading` when available), with at most 100 added and 100 removed sections returned. `omittedSections` reports any results beyond those limits.
+The document list omits chunk text and embeddings; `chunkCount` and `tableCount` are calculated in the aggregation. The sections endpoint returns only the selected version's extracted content and metadata, not embeddings. Comparison sections include `text`, `contentType`, and `pageNumber` (plus `sectionHeading` when available), with at most 100 added and 100 removed sections returned. `omittedSections` reports any results beyond those limits. Chat retrieval remains restricted to active versions, including when a user selects document IDs.
 
 ## Search indexes
 
@@ -242,9 +248,7 @@ npm run lint --workspace @doculens/frontend
 
 ## Current UI and API scope
 
-The web UI includes registration/login, document upload and animated status, a persistent document vault, structured briefs, original-file access, and sign-out. The landing-page RAG sequence is illustrative. Sidebar document selections currently show the intended retrieval scope but are not connected to a chat screen.
-
-The backend chat and version-comparison endpoints are implemented, but the web UI does not yet provide chat or comparison screens. There are also no API routes yet for creating or listing chat sessions; the message endpoint expects an existing session ID.
+The web UI includes registration/login, document upload and animated status, a persistent document vault, structured briefs, grounded streaming chat, citation navigation, version comparison, original-file access, a command palette, and sign-out. The landing-page RAG sequence remains illustrative and does not send requests to the chat API. Chat sessions can be created from the UI; session history and session listing are not currently exposed.
 
 ## Troubleshooting
 

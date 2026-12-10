@@ -77,6 +77,7 @@ interface DocumentListProjection {
 }
 
 interface DocumentVersionMetadata {
+  documentId: string;
   versionNumber: number;
   filename: string;
   createdAt: Date;
@@ -506,6 +507,56 @@ router.get("/groups/:groupId/compare", requireAuth, async (request, response) =>
   });
 });
 
+router.get("/:id/sections", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  const documentId = parseObjectId(getSingleParam(request.params.id));
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+  if (documentId === undefined) {
+    response.status(400).json({ error: "Invalid document ID." });
+    return;
+  }
+
+  const document = await Document.findOne({ _id: documentId, userId })
+    .select("_id groupId versionNumber originalFilename isActiveVersion pageCount status")
+    .lean();
+  if (document === null) {
+    response.status(404).json({ error: "Document not found." });
+    return;
+  }
+  if (document.status !== "ready") {
+    response.status(409).json({ error: "Document sections are available after processing is complete." });
+    return;
+  }
+
+  const chunks = await DocumentChunk.find({ documentId, userId })
+    .select("_id chunkIndex pageNumber content contentType sectionHeading tableIndex")
+    .sort({ chunkIndex: 1 })
+    .lean();
+
+  response.status(200).json({
+    document: {
+      documentId: document._id.toHexString(),
+      groupId: document.groupId.toHexString(),
+      versionNumber: document.versionNumber,
+      filename: document.originalFilename,
+      isActiveVersion: document.isActiveVersion,
+      pageCount: document.pageCount,
+    },
+    sections: chunks.map((chunk) => ({
+      sectionId: chunk._id.toHexString(),
+      chunkIndex: chunk.chunkIndex,
+      pageNumber: chunk.pageNumber,
+      content: chunk.content,
+      contentType: chunk.contentType,
+      ...(chunk.sectionHeading === undefined ? {} : { sectionHeading: chunk.sectionHeading }),
+      ...(chunk.tableIndex === undefined ? {} : { tableIndex: chunk.tableIndex }),
+    })),
+  });
+});
+
 router.get("/:id/status", requireAuth, async (request, response) => {
   const userId = request.userId;
   const documentId = parseObjectId(getSingleParam(request.params.id));
@@ -717,12 +768,14 @@ function getSingleParam(value: string | string[] | undefined): string | undefine
 }
 
 function toVersionMetadata(document: {
+  _id: Types.ObjectId;
   versionNumber: number;
   originalFilename: string;
   createdAt: Date;
   pageCount: number;
 }): DocumentVersionMetadata {
   return {
+    documentId: document._id.toHexString(),
     versionNumber: document.versionNumber,
     filename: document.originalFilename,
     createdAt: document.createdAt,

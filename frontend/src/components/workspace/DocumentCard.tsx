@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, CheckCircle2, FileText, LoaderCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, FileText, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WorkspaceDocument } from "./types";
 
@@ -132,16 +132,26 @@ export default function DocumentCard({
       </div>
 
       {document.status === "ready" && (
-        <a
-          className="mt-3 inline-flex text-xs font-medium text-cyan-200 underline-offset-4 hover:underline"
-          href={`${apiBaseUrl}/api/documents/${document.documentId}/file`}
-          rel="noopener noreferrer"
-          target="_blank"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <FileText className="mr-1.5" size={13} aria-hidden="true" />
-          Open original
-        </a>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            className="inline-flex items-center text-xs font-medium text-cyan-200 transition hover:text-cyan-100"
+            onClick={() => onSelect?.(document.documentId)}
+          >
+            <BookOpen className="mr-1.5" size={13} aria-hidden="true" />
+            Brief
+          </button>
+          <a
+            className="inline-flex text-xs font-medium text-slate-400 underline-offset-4 transition hover:text-cyan-100 hover:underline"
+            href={`${apiBaseUrl}/api/documents/${document.documentId}/file`}
+            rel="noopener noreferrer"
+            target="_blank"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <FileText className="mr-1.5" size={13} aria-hidden="true" />
+            Open original
+          </a>
+        </div>
       )}
     </motion.article>
   );

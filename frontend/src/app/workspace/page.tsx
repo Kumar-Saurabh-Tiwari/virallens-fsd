@@ -12,16 +12,22 @@ import {
   Menu,
   Plus,
   ShieldCheck,
-  Sparkles,
   Upload,
   X,
 } from "lucide-react";
 import DynamicSidebar from "../../components/workspace/DynamicSidebar";
 import DocumentScanVisualizer from "../../components/workspace/DocumentScanVisualizer";
+import ChatPanel, { type ChatPanelHandle } from "../../components/workspace/ChatPanel";
+import CommandPalette from "../../components/workspace/CommandPalette";
+import OptimizedDocumentViewer from "../../components/workspace/OptimizedDocumentViewer";
+import PipelineInspector from "../../components/workspace/PipelineInspector";
+import StructuredBriefView from "../../components/workspace/StructuredBriefView";
 import type {
   BriefMetric,
+  ChatCitation,
   DocumentBrief,
   DocumentStatus,
+  PipelineActivity,
   UploadJob,
   WorkspaceDocument,
 } from "../../components/workspace/types";
@@ -56,6 +62,17 @@ export default function WorkspacePage() {
   const [canvasDragging, setCanvasDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadPickerSource = useRef<"canvas" | "sidebar">("canvas");
+  const chatPanel = useRef<ChatPanelHandle>(null);
+  const [viewer, setViewer] = useState<{
+    document: WorkspaceDocument;
+    citation?: ChatCitation;
+    openDiff?: boolean;
+  } | null>(null);
+  const [pipelineInspectorOpen, setPipelineInspectorOpen] = useState(false);
+  const [pipelineActivity, setPipelineActivity] = useState<PipelineActivity>({
+    state: "idle",
+    detail: "Waiting for a question.",
+  });
 
   useEffect(() => {
     let active = true;
@@ -249,6 +266,7 @@ export default function WorkspacePage() {
       setDocuments((current) => [
         {
           documentId,
+          groupId: readGroupId(payload) ?? "",
           groupTitle: file.name,
           filename: file.name,
           versionNumber,
@@ -303,6 +321,8 @@ export default function WorkspacePage() {
       setActiveDocumentId(null);
       setSelectedDocumentIds([]);
       setMobileSidebarOpen(false);
+      setViewer(null);
+      setPipelineInspectorOpen(false);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Could not sign out.");
     } finally {
@@ -378,6 +398,17 @@ export default function WorkspacePage() {
             </div>
             {user !== null && (
               <div className="flex items-center gap-3">
+                <CommandPalette
+                  documents={documents}
+                  inspectorOpen={pipelineInspectorOpen}
+                  onSelectDocument={setActiveDocumentId}
+                  onOpenDiff={(document) => {
+                    setActiveDocumentId(document.documentId);
+                    setViewer({ document, openDiff: true });
+                  }}
+                  onToggleInspector={() => setPipelineInspectorOpen((current) => !current)}
+                  onStartNewChat={() => chatPanel.current?.startNewChat()}
+                />
                 <span className="hidden max-w-48 truncate text-xs text-slate-500 sm:block">{user.name}</span>
                 <button
                   className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] px-3 py-2 text-xs text-slate-300 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
@@ -624,12 +655,12 @@ export default function WorkspacePage() {
                       </span>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-slate-500">
-                      Choose ready documents in the vault to keep a future question focused on the right sources.
+                      Selected ready documents scope chat retrieval. With none selected, chat searches all active versions.
                     </p>
                     {selectedDocuments.length === 0 ? (
                       <div className="mt-5 flex min-h-20 items-center gap-3 rounded-xl border border-dashed border-white/[0.07] px-3.5">
                         <FileText className="shrink-0 text-slate-600" size={16} aria-hidden="true" />
-                        <p className="text-xs leading-5 text-slate-500">Select one or more documents from the sidebar.</p>
+                        <p className="text-xs leading-5 text-slate-500">No filter is active. All ready active document versions are searchable.</p>
                       </div>
                     ) : (
                       <ul className="mt-4 space-y-2">
@@ -655,105 +686,16 @@ export default function WorkspacePage() {
                   </section>
                 </div>
 
-                {activeDocument !== undefined ? (
-                  <motion.section
-                    key={activeDocument.documentId}
-                    layout
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ type: "spring", stiffness: 190, damping: 24 }}
-                    className="mt-5 overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/40 backdrop-blur-2xl"
-                  >
-                    <div className="flex flex-col justify-between gap-3 border-b border-white/[0.07] p-5 sm:flex-row sm:items-center sm:px-6">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Selected document</p>
-                        <h2 className="mt-2 truncate text-lg font-semibold text-slate-100">{activeDocument.filename}</h2>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Version {activeDocument.versionNumber} of {activeDocument.versionCount}
-                          {activeDocument.pageCount > 0 ? ` · ${activeDocument.pageCount} pages` : ""}
-                          {activeDocument.status === "ready"
-                            ? ` · ${activeDocument.chunkCount} chunks · ${activeDocument.tableCount} tables`
-                            : ` · ${getStatusLabel(activeDocument.status)}`}
-                        </p>
-                      </div>
-                      {activeDocument.status === "ready" && (
-                        <a
-                          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/25 hover:bg-cyan-100/[0.04]"
-                          href={`${apiBaseUrl}/api/documents/${activeDocument.documentId}/file`}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          <FileText size={13} aria-hidden="true" />
-                          Open original
-                        </a>
-                      )}
-                    </div>
-
-                    {activeDocument.brief !== null ? (
-                      <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.2fr_0.8fr]">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <Sparkles size={13} className="text-cyan-100/70" aria-hidden="true" />
-                            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
-                              Document brief
-                            </h3>
-                            <span className="ml-auto rounded-full border border-cyan-100/15 bg-cyan-100/[0.05] px-2.5 py-1 text-[10px] text-cyan-100">
-                              {activeDocument.brief.documentType}
-                            </span>
-                          </div>
-                          <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-300">
-                            {activeDocument.brief.tldr}
-                          </p>
-                          {activeDocument.brief.keyEntities.length > 0 && (
-                            <p className="mt-4 text-xs leading-5 text-slate-400">
-                              <span className="font-medium text-slate-300">Key entities:</span>{" "}
-                              {activeDocument.brief.keyEntities.join(" · ")}
-                            </p>
-                          )}
-                          {activeDocument.brief.suggestedQuestions.length > 0 && (
-                            <div className="mt-5">
-                              <h4 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                                Suggested questions
-                              </h4>
-                              <ul className="mt-2 space-y-2">
-                                {activeDocument.brief.suggestedQuestions.map((question) => (
-                                  <li key={question} className="flex items-start gap-2 text-xs leading-5 text-slate-400">
-                                    <span className="mt-2 size-1 shrink-0 rounded-full bg-cyan-200/60" />
-                                    {question}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                        {activeDocument.brief.keyMetrics.length > 0 && (
-                          <div>
-                            <h4 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                              Key metrics
-                            </h4>
-                            <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                              {activeDocument.brief.keyMetrics.map((metric) => (
-                                <div
-                                  className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5"
-                                  key={`${metric.label}-${metric.value}`}
-                                >
-                                  <dt className="text-[10px] text-slate-500">{metric.label}</dt>
-                                  <dd className="mt-1 text-sm text-slate-200">{metric.value}</dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="p-6 text-sm text-slate-500">
-                        {activeDocument.status === "failed"
-                          ? getStatusLabel(activeDocument.status)
-                          : "The structured brief will appear here when the scan is complete."}
-                      </div>
-                    )}
-                  </motion.section>
-                ) : (
+                {activeDocument !== undefined && (
+                  <div className="mt-5">
+                    <StructuredBriefView
+                      document={activeDocument}
+                      onAsk={(question) => chatPanel.current?.sendQuestion(question)}
+                      onInspect={() => setViewer({ document: activeDocument })}
+                    />
+                  </div>
+                )}
+                {activeDocument === undefined && (
                   <div className="mt-5 flex min-h-56 flex-col items-center justify-center rounded-3xl border border-dashed border-white/[0.08] bg-white/[0.015] px-6 text-center">
                     <span className="grid size-12 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.03] text-slate-500">
                       <FileText size={19} aria-hidden="true" />
@@ -764,11 +706,53 @@ export default function WorkspacePage() {
                     </p>
                   </div>
                 )}
+
+                <div className="mt-4">
+                  <ChatPanel
+                    ref={chatPanel}
+                    documentIds={selectedReadyDocumentIds}
+                    onOpenCitation={(citation) => {
+                      const citedDocument = documents.find(
+                        (document) => document.documentId === citation.documentId,
+                      );
+                      if (citedDocument !== undefined) {
+                        setActiveDocumentId(citedDocument.documentId);
+                        setViewer({ document: citedDocument, citation });
+                      } else {
+                        setError("The cited document is no longer available in your active library.");
+                      }
+                    }}
+                    onPipelineActivityChange={setPipelineActivity}
+                  />
+                </div>
+
+                <AnimatePresence>
+                  {pipelineInspectorOpen && (
+                    <div className="mt-4">
+                      <PipelineInspector
+                        activity={pipelineActivity}
+                        selectedDocumentCount={selectedReadyDocumentIds.length}
+                        totalDocumentCount={documents.filter((document) => document.status === "ready").length}
+                      />
+                    </div>
+                  )}
+                </AnimatePresence>
               </motion.div>
             )}
           </section>
         </div>
       </div>
+      <AnimatePresence>
+        {user !== null && viewer !== null && (
+          <OptimizedDocumentViewer
+            key={viewer.document.documentId}
+            document={viewer.document}
+            {...(viewer.citation === undefined ? {} : { citation: viewer.citation })}
+            openDiffOnLoad={viewer.openDiff ?? false}
+            onClose={() => setViewer(null)}
+          />
+        )}
+      </AnimatePresence>
     </main>
   );
 }
@@ -812,6 +796,13 @@ function readDocumentId(value: unknown): string | undefined {
   return value.documentId;
 }
 
+function readGroupId(value: unknown): string | undefined {
+  if (!isRecord(value) || typeof value.groupId !== "string") {
+    return undefined;
+  }
+  return value.groupId;
+}
+
 function readVersionNumber(value: unknown): number | undefined {
   if (
     !isRecord(value) ||
@@ -838,6 +829,7 @@ function readDocuments(value: unknown): WorkspaceDocument[] | undefined {
     const securityFlags = readStringArray(entry.securityFlags);
     if (
       typeof entry.documentId !== "string" ||
+      typeof entry.groupId !== "string" ||
       typeof entry.groupTitle !== "string" ||
       typeof entry.filename !== "string" ||
       typeof entry.versionNumber !== "number" ||
@@ -855,6 +847,7 @@ function readDocuments(value: unknown): WorkspaceDocument[] | undefined {
     }
     documents.push({
       documentId: entry.documentId,
+      groupId: entry.groupId,
       groupTitle: entry.groupTitle,
       filename: entry.filename,
       versionNumber: entry.versionNumber,
@@ -935,25 +928,6 @@ function getApiError(value: unknown, status: number): string {
     return value.error;
   }
   return `Request failed (${status}). Please try again.`;
-}
-
-function getStatusLabel(status: DocumentStatus): string {
-  switch (status) {
-    case "uploading":
-      return "Upload accepted · preparing your document";
-    case "parsing_tables":
-      return "Reading text and tables";
-    case "chunking":
-      return "Preparing document sections";
-    case "embedding":
-      return "Creating local search embeddings";
-    case "briefing":
-      return "Generating the structured document brief";
-    case "ready":
-      return "Document is ready";
-    case "failed":
-      return "Processing failed. Check your API and database configuration, then try uploading again.";
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
