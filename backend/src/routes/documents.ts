@@ -50,6 +50,30 @@ interface DeletedDocumentSummary {
   storagePath: string;
 }
 
+router.get("/", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  const documents = await Document.find({ userId, isActiveVersion: true })
+    .select("_id originalFilename versionNumber status summary suggestedQuestions pageCount")
+    .sort({ createdAt: -1 })
+    .limit(100);
+  response.status(200).json({
+    documents: documents.map((document) => ({
+      documentId: document._id.toHexString(),
+      filename: document.originalFilename,
+      versionNumber: document.versionNumber,
+      status: document.status,
+      summary: document.summary,
+      suggestedQuestions: document.suggestedQuestions,
+      pageCount: document.pageCount,
+    })),
+  });
+});
+
 router.post("/upload", requireAuth, upload.single("file"), async (request, response) => {
   const userId = request.userId;
   if (userId === undefined) {

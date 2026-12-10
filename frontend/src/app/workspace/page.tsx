@@ -28,6 +28,16 @@ interface UploadJob {
   status: DocumentStatus;
 }
 
+interface WorkspaceDocument {
+  documentId: string;
+  filename: string;
+  versionNumber: number;
+  status: DocumentStatus;
+  summary: string;
+  suggestedQuestions: string[];
+  pageCount: number;
+}
+
 export default function WorkspacePage() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -37,6 +47,7 @@ export default function WorkspacePage() {
   const [password, setPassword] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadJob, setUploadJob] = useState<UploadJob | null>(null);
+  const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -79,6 +90,29 @@ export default function WorkspacePage() {
   }, []);
 
   useEffect(() => {
+    if (user === null) {
+      return;
+    }
+
+    let active = true;
+    void fetchDocuments()
+      .then((loadedDocuments) => {
+        if (active) {
+          setDocuments(loadedDocuments);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Could not load your documents.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
     const activeJob = uploadJob;
     if (user === null || activeJob === null) {
       return;
@@ -105,6 +139,8 @@ export default function WorkspacePage() {
         if (status === undefined) {
           throw new Error("The server returned an invalid document status.");
         }
+        const terminalDocuments =
+          status === "ready" || status === "failed" ? await fetchDocuments() : undefined;
         if (active) {
           setUploadJob((current) => {
             if (current === null || current.status === status) {
@@ -112,6 +148,15 @@ export default function WorkspacePage() {
             }
             return { ...current, status };
           });
+          if (terminalDocuments !== undefined) {
+            setDocuments(terminalDocuments);
+          } else {
+            setDocuments((current) =>
+              current.map((document) =>
+                document.documentId === documentId ? { ...document, status } : document,
+              ),
+            );
+          }
           if (status !== "ready" && status !== "failed") {
             timer = setTimeout(() => void checkStatus(), 1800);
           }
@@ -187,6 +232,18 @@ export default function WorkspacePage() {
         throw new Error("The server accepted the upload but returned no document ID.");
       }
       setUploadJob({ documentId, filename: selectedFile.name, status: "uploading" });
+      setDocuments((current) => [
+        {
+          documentId,
+          filename: selectedFile.name,
+          versionNumber: readVersionNumber(payload) ?? 1,
+          status: "uploading",
+          summary: "",
+          suggestedQuestions: [],
+          pageCount: 0,
+        },
+        ...current.filter((document) => document.filename !== selectedFile.name),
+      ]);
       setSelectedFile(null);
       if (fileInput.current !== null) {
         fileInput.current.value = "";
@@ -212,6 +269,7 @@ export default function WorkspacePage() {
       }
       setUser(null);
       setUploadJob(null);
+      setDocuments([]);
       setSelectedFile(null);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Could not sign out.");
@@ -381,30 +439,91 @@ export default function WorkspacePage() {
                 </button>
               </form>
 
-              {uploadJob !== null && (
-                <div
-                  className="mt-6 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4"
-                  aria-live="polite"
-                >
-                  {uploadJob.status === "ready" ? (
-                    <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-300" size={18} aria-hidden="true" />
-                  ) : uploadJob.status === "failed" ? (
-                    <span className="mt-0.5 shrink-0 text-rose-300" aria-hidden="true">!</span>
-                  ) : (
-                    <LoaderCircle className="mt-0.5 shrink-0 animate-spin text-cyan-200" size={18} aria-hidden="true" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="break-all text-sm font-medium text-slate-100">{uploadJob.filename}</p>
-                    <p className="mt-1 text-xs text-slate-400">{getStatusLabel(uploadJob.status)}</p>
-                  </div>
-                </div>
-              )}
+              <section className="mt-8 space-y-4" aria-labelledby="documents-heading">
+                <h2 id="documents-heading" className="text-lg font-semibold text-slate-100">
+                  Your documents
+                </h2>
+                {documents.length === 0 ? (
+                  <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">
+                    Your uploaded documents will appear here.
+                  </p>
+                ) : (
+                  documents.map((document) => (
+                    <article
+                      className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+                      key={document.documentId}
+                    >
+                      <div className="flex items-start gap-3">
+                        {document.status === "ready" ? (
+                          <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-300" size={18} aria-hidden="true" />
+                        ) : document.status === "failed" ? (
+                          <span className="mt-0.5 shrink-0 text-rose-300" aria-hidden="true">!</span>
+                        ) : (
+                          <LoaderCircle className="mt-0.5 shrink-0 animate-spin text-cyan-200" size={18} aria-hidden="true" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="break-all text-sm font-medium text-slate-100">{document.filename}</p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Version {document.versionNumber} · {getStatusLabel(document.status)}
+                            {document.pageCount > 0 ? ` · ${document.pageCount} pages` : ""}
+                          </p>
+                          {document.status === "ready" && (
+                            <>
+                              <a
+                                className="mt-3 inline-flex text-sm font-medium text-cyan-200 underline-offset-4 hover:underline"
+                                href={`${apiBaseUrl}/api/documents/${document.documentId}/file`}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                              >
+                                Open original document
+                              </a>
+                              {document.summary.length > 0 && (
+                                <div className="mt-4 border-t border-white/10 pt-4">
+                                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                                    Summary
+                                  </h3>
+                                  <p className="mt-2 text-sm leading-6 text-slate-300">{document.summary}</p>
+                                </div>
+                              )}
+                              {document.suggestedQuestions.length > 0 && (
+                                <div className="mt-4">
+                                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                                    Suggested questions
+                                  </h3>
+                                  <ul className="mt-2 space-y-1 text-sm text-slate-400">
+                                    {document.suggestedQuestions.map((question) => (
+                                      <li key={question}>{question}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  ))
+                )}
+              </section>
             </div>
           )}
         </section>
       </div>
     </main>
   );
+}
+
+async function fetchDocuments(): Promise<WorkspaceDocument[]> {
+  const response = await fetch(`${apiBaseUrl}/api/documents`, { credentials: "include" });
+  const payload: unknown = await response.json();
+  if (!response.ok) {
+    throw new Error(getApiError(payload, response.status));
+  }
+  const documents = readDocuments(payload);
+  if (documents === undefined) {
+    throw new Error("The server returned an invalid document list.");
+  }
+  return documents;
 }
 
 function ErrorBanner({ message }: { message: string }) {
@@ -431,6 +550,54 @@ function readDocumentId(value: unknown): string | undefined {
     return undefined;
   }
   return value.documentId;
+}
+
+function readVersionNumber(value: unknown): number | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.versionNumber !== "number" ||
+    !Number.isInteger(value.versionNumber)
+  ) {
+    return undefined;
+  }
+  return value.versionNumber;
+}
+
+function readDocuments(value: unknown): WorkspaceDocument[] | undefined {
+  if (!isRecord(value) || !Array.isArray(value.documents)) {
+    return undefined;
+  }
+
+  const documents: WorkspaceDocument[] = [];
+  for (const entry of value.documents) {
+    if (!isRecord(entry)) {
+      return undefined;
+    }
+    const status = readDocumentStatus(entry);
+    if (
+      typeof entry.documentId !== "string" ||
+      typeof entry.filename !== "string" ||
+      typeof entry.versionNumber !== "number" ||
+      !Number.isInteger(entry.versionNumber) ||
+      status === undefined ||
+      typeof entry.summary !== "string" ||
+      !Array.isArray(entry.suggestedQuestions) ||
+      !entry.suggestedQuestions.every((question) => typeof question === "string") ||
+      typeof entry.pageCount !== "number"
+    ) {
+      return undefined;
+    }
+    documents.push({
+      documentId: entry.documentId,
+      filename: entry.filename,
+      versionNumber: entry.versionNumber,
+      status,
+      summary: entry.summary,
+      suggestedQuestions: entry.suggestedQuestions,
+      pageCount: entry.pageCount,
+    });
+  }
+  return documents;
 }
 
 function readDocumentStatus(value: unknown): DocumentStatus | undefined {

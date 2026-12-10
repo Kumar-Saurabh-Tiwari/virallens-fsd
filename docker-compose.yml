@@ -27,6 +27,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: backend
+    volumes:
+      - backend_storage:/app/backend/storage
     environment:
       MONGODB_URI: ${DOCKER_MONGODB_URI:-mongodb://host.docker.internal:27017/doculens?directConnection=true}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the root .env file}
@@ -75,4 +77,5 @@ services:
         condition: service_healthy
 
 volumes:
+  backend_storage:
   ollama_data:
