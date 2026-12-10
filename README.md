@@ -16,6 +16,10 @@ The API exposes `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/au
 
 Mongoose models for users, document groups, documents, chunks, chat sessions, and messages live under `backend/src/models`.
 
+Document uploads run asynchronously after their transactional version record is created. Set `LLM_API_KEY` and `EMBEDDING_API_KEY` for processing; the configurable API base URLs default to OpenAI-compatible endpoints. Embeddings must be 1536-dimensional to match the Atlas vector index.
+
+Uploads use multipart field `file` and an optional `groupId`. The document API also exposes `GET /api/documents/:id/status`, `GET /api/documents/:id/file`, `DELETE /api/documents/:id`, and `DELETE /api/documents/groups/:groupId`; each requires the authenticated cookie.
+
 ## Docker Compose
 
 With `.env` configured, build and start the stack with:

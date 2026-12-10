@@ -19,6 +19,7 @@ export interface DocumentRecord {
   versionNumber: number;
   isActiveVersion: boolean;
   status: DocumentStatus;
+  pipelineRevision: number;
   summary: string;
   suggestedQuestions: string[];
   securityFlags: string[];
@@ -43,6 +44,7 @@ const documentSchema = new Schema<DocumentRecord>({
     default: "uploading",
     required: true,
   },
+  pipelineRevision: { type: Number, default: 0, required: true },
   summary: { type: String, default: "" },
   suggestedQuestions: { type: [String], default: [] },
   securityFlags: { type: [String], default: [] },

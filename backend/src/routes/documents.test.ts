@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import test from "node:test";
+import app from "../app.js";
+
+test("document lifecycle routes reject unauthenticated requests", async () => {
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Test HTTP server did not bind to a TCP port.");
+  }
+
+  try {
+    const baseUrl = `http://127.0.0.1:${address.port}/api/documents`;
+    const requests = [
+      fetch(`${baseUrl}/upload`, { method: "POST" }),
+      fetch(`${baseUrl}/0123456789abcdef01234567/status`),
+      fetch(`${baseUrl}/0123456789abcdef01234567/file`),
+      fetch(`${baseUrl}/groups/0123456789abcdef01234567`, { method: "DELETE" }),
+      fetch(`${baseUrl}/0123456789abcdef01234567`, { method: "DELETE" }),
+    ];
+    const responses = await Promise.all(requests);
+
+    assert.deepEqual(responses.map((response) => response.status), [401, 401, 401, 401, 401]);
+  } finally {
+    server.close();
+  }
+});
