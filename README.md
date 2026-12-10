@@ -1,0 +1,31 @@
+# DocuLens
+
+DocuLens is a TypeScript monorepo with a Next.js frontend and an Express/Mongoose API.
+
+## Local development
+
+1. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`.
+2. Install dependencies with `npm install`.
+3. Start both applications with `npm run dev`.
+
+The frontend runs on `http://localhost:3000`; the API and MongoDB-backed health check run on `http://localhost:4000/health`.
+
+## Docker Compose
+
+With `.env` configured, build and start the stack with:
+
+```sh
+docker compose up --build
+```
+
+MongoDB Atlas is the database; the compose stack does not start a local MongoDB server.
+
+## Atlas Search indexes
+
+Run the idempotent index setup script after configuring `.env`:
+
+```sh
+npm run setup:indexes --workspace @doculens/backend
+```
+
+It creates the `chunk_vector_index` and `chunk_text_index` indexes on the `documentchunks` collection when they are missing.

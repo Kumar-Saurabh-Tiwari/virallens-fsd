@@ -1,0 +1,17 @@
+{
+  "name": "doculens",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,magenta \"npm run dev --workspace @doculens/backend\" \"npm run dev --workspace @doculens/frontend\"",
+    "build": "npm run build --workspace @doculens/backend && npm run build --workspace @doculens/frontend",
+    "typecheck": "npm run typecheck --workspace @doculens/backend && npm run typecheck --workspace @doculens/frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
