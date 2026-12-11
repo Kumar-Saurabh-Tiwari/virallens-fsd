@@ -137,6 +137,7 @@ export async function retrieveChunks(options: RetrieveChunksOptions): Promise<Re
     rewrittenQuery: plan.rewrittenQuery,
     carriedForwardChunksCount: liveCarriedCandidates.length,
     totalChunksAnalyzed: fused.length,
+    candidates: fused.map((candidate, index) => toCandidateTrace(candidate, index)),
     vectorScores: liveVectorCandidates.map((candidate, index) => toScoreTrace(candidate, index, "vector")),
     keywordScores: liveKeywordCandidates.map((candidate, index) => toScoreTrace(candidate, index, "keyword")),
     fusedScores: fused.map(toFusedScoreTrace),
@@ -204,6 +205,7 @@ async function runVectorSearch(
         isActiveVersion: 1,
         filename: 1,
         versionNumber: 1,
+        chunkIndex: 1,
         pageNumber: 1,
         content: 1,
         contentType: 1,
@@ -276,6 +278,7 @@ async function runAtlasTextSearch(
         isActiveVersion: 1,
         filename: 1,
         versionNumber: 1,
+        chunkIndex: 1,
         pageNumber: 1,
         content: 1,
         contentType: 1,
@@ -351,6 +354,7 @@ async function runRegexFallback(
         isActiveVersion: 1,
         filename: 1,
         versionNumber: 1,
+        chunkIndex: 1,
         pageNumber: 1,
         content: 1,
         contentType: 1,
@@ -374,7 +378,7 @@ async function loadOpeningChunks(
   })
     .sort({ documentId: 1, chunkIndex: 1 })
     .limit(documentIds.length * 8)
-    .select("_id documentId userId isActiveVersion filename versionNumber pageNumber content contentType sectionHeading")
+    .select("_id documentId userId isActiveVersion filename versionNumber chunkIndex pageNumber content contentType sectionHeading")
     .lean<SearchCandidate[]>()
     .exec();
 }
@@ -393,7 +397,7 @@ async function loadCarriedForwardChunks(
     documentId: { $in: documentIds },
     isActiveVersion: true,
   })
-    .select("_id documentId userId isActiveVersion filename versionNumber pageNumber content contentType sectionHeading")
+    .select("_id documentId userId isActiveVersion filename versionNumber chunkIndex pageNumber content contentType sectionHeading")
     .lean<SearchCandidate[]>()
     .exec();
 }
@@ -463,6 +467,7 @@ function toScoreTrace(
     documentId: candidate.documentId.toHexString(),
     filename: candidate.filename,
     versionNumber: candidate.versionNumber,
+    chunkIndex: candidate.chunkIndex,
     pageNumber: candidate.pageNumber,
     ...(mode === "vector" && candidate.vectorScore !== undefined
       ? { vectorScore: candidate.vectorScore }
@@ -480,6 +485,7 @@ function toFusedScoreTrace(candidate: SearchCandidate & { rrfScore: number }): C
     documentId: candidate.documentId.toHexString(),
     filename: candidate.filename,
     versionNumber: candidate.versionNumber,
+    chunkIndex: candidate.chunkIndex,
     pageNumber: candidate.pageNumber,
     ...(candidate.vectorScore === undefined ? {} : { vectorScore: candidate.vectorScore }),
     ...(candidate.textScore === undefined ? {} : { textScore: candidate.textScore }),
@@ -507,6 +513,7 @@ function createEmptyTrace(
     rewrittenQuery,
     carriedForwardChunksCount: 0,
     totalChunksAnalyzed: 0,
+    candidates: [],
     vectorScores: [],
     keywordScores: [],
     fusedScores: [],
@@ -517,6 +524,26 @@ function createEmptyTrace(
       topTextScore: null,
       abstained: true,
     },
+  };
+}
+
+function toCandidateTrace(
+  candidate: SearchCandidate & { rrfScore: number },
+  index: number,
+): RetrievalTrace["candidates"][number] {
+  return {
+    candidateNumber: index + 1,
+    chunkId: candidate._id.toHexString(),
+    documentId: candidate.documentId.toHexString(),
+    filename: candidate.filename,
+    versionNumber: candidate.versionNumber,
+    chunkIndex: candidate.chunkIndex,
+    pageNumber: candidate.pageNumber,
+    contentType: candidate.contentType,
+    content: candidate.content,
+    ...(candidate.vectorScore === undefined ? {} : { vectorScore: candidate.vectorScore }),
+    ...(candidate.textScore === undefined ? {} : { textScore: candidate.textScore }),
+    rrfScore: candidate.rrfScore,
   };
 }
 

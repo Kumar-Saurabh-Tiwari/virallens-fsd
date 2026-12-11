@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
+import { filterUsedCitations } from "./citationFiltering.js";
 import { fuseRankedCandidates, shouldAbstain } from "./fusion.js";
 import { planRetrieval } from "./queryPlanning.js";
 import { getLocalSearchTerms, isAtlasSearchUnavailable } from "./searchCompatibility.js";
@@ -24,6 +25,21 @@ test("extracts bounded, useful terms for local text retrieval", () => {
     ["document", "say", "revenue"],
   );
   assert.deepEqual(getLocalSearchTerms("the and or"), []);
+});
+
+test("keeps only cited candidates, deduplicates sections, and re-indexes inline markers", () => {
+  const candidates = [
+    createRankedCitation(1, "doc-a", 1, 4),
+    createRankedCitation(2, "doc-a", 2, 5),
+    createRankedCitation(3, "doc-a", 1, 4),
+  ];
+  const result = filterUsedCitations("First [3], then [2], again [3], invalid [9].", candidates);
+
+  assert.equal(result.content, "First [1], then [2], again [1], invalid.");
+  assert.deepEqual(result.citations.map(({ number, chunkId }) => ({ number, chunkId })), [
+    { number: 1, chunkId: candidates[2]?.chunkId },
+    { number: 2, chunkId: candidates[1]?.chunkId },
+  ]);
 });
 
 test("plans two targeted searches using recent conversation and active document briefs", async () => {
@@ -283,11 +299,31 @@ function createCandidate(
     isActiveVersion: true,
     filename: "report.pdf",
     versionNumber: 2,
+    chunkIndex: 0,
     pageNumber: 4,
     content: "Revenue was 42.",
     contentType: "text",
     rrfScore: 0,
     ...overrides,
+  };
+}
+
+function createRankedCitation(
+  number: number,
+  documentId: string,
+  pageNumber: number,
+  chunkIndex: number,
+) {
+  return {
+    number,
+    chunkId: new Types.ObjectId().toHexString(),
+    documentId,
+    filename: "report.pdf",
+    versionNumber: 1,
+    pageNumber,
+    chunkIndex,
+    contentType: "text" as const,
+    quote: "Evidence text.",
   };
 }
 

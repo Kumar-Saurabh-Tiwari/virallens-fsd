@@ -107,6 +107,29 @@ export default function PipelineInspector({
             Analyzed {activity.queryUnderstanding.totalChunksAnalyzed} sections · carried forward{" "}
             {activity.queryUnderstanding.carriedForwardChunksCount} cited sections
           </p>
+          {activity.queryUnderstanding.candidates.length > 0 && (
+            <ol className="mt-2 max-h-48 space-y-1.5 overflow-y-auto border-t border-white/[0.05] pt-2">
+              {activity.queryUnderstanding.candidates.map((candidate) => (
+                <li
+                  key={candidate.chunkId}
+                  className="rounded-md border border-white/[0.045] bg-white/[0.015] px-2.5 py-2"
+                >
+                  <p className="text-[9px] font-medium text-slate-300">
+                    [{candidate.candidateNumber}] {candidate.filename} · p.{candidate.pageNumber} · chunk{" "}
+                    {candidate.chunkIndex}
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[9px] leading-4 text-slate-500">
+                    {candidate.content}
+                  </p>
+                  <p className="mt-1 text-[8px] text-slate-600">
+                    RRF {candidate.rrfScore.toFixed(4)}
+                    {candidate.vectorScore === undefined ? "" : ` · vector ${candidate.vectorScore.toFixed(3)}`}
+                    {candidate.textScore === undefined ? "" : ` · text ${candidate.textScore.toFixed(3)}`}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       )}
       {activity.state === "idle" && (

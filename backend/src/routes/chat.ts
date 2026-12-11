@@ -6,6 +6,9 @@ import { logger } from "../logger.js";
 import { ChatMessage } from "../models/chatMessage.js";
 import { ChatSession } from "../models/chatSession.js";
 import { Document } from "../models/document.js";
+import { DocumentChunk } from "../models/documentChunk.js";
+import { filterUsedCitations } from "../services/rag/citationFiltering.js";
+import type { RankedCitation } from "../services/rag/citationFiltering.js";
 import { requireAuth } from "./auth.js";
 import {
   hasConfiguredEmbeddingProvider,
@@ -35,16 +38,105 @@ const sessionSchema = z
   })
   .strict();
 
-interface StreamCitation {
-  number: number;
-  chunkId: string;
-  documentId: string;
-  filename: string;
-  versionNumber: number;
-  pageNumber: number;
-  contentType: FusedChunk["contentType"];
-  quote: string;
-}
+type StreamCitation = RankedCitation;
+
+router.get("/sessions", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  const sessions = await ChatSession.find({ userId })
+    .sort({ updatedAt: -1 })
+    .select("title createdAt updatedAt")
+    .lean()
+    .exec();
+  response.json({
+    sessions: sessions.map((session) => ({
+      id: session._id.toHexString(),
+      title: session.title,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    })),
+  });
+});
+
+router.get("/sessions/:sessionId/messages", requireAuth, async (request, response) => {
+  const userId = request.userId;
+  const sessionId = parseObjectId(request.params.sessionId);
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+  if (sessionId === undefined) {
+    response.status(400).json({ error: "Invalid chat session ID." });
+    return;
+  }
+
+  const session = await ChatSession.findOne({ _id: sessionId, userId }).select("_id");
+  if (session === null) {
+    response.status(404).json({ error: "Chat session not found." });
+    return;
+  }
+
+  const messages = await ChatMessage.find({ sessionId, userId })
+    .sort({ createdAt: 1, _id: 1 })
+    .select("role content citations retrievalTrace abstained createdAt")
+    .lean()
+    .exec();
+  const citations = messages.flatMap((message) => message.citations);
+  const chunkIds = [...new Map(citations.map((citation) => [
+    citation.chunkId.toHexString(),
+    citation.chunkId,
+  ])).values()];
+  const documentIds = [...new Map(citations.map((citation) => [
+    citation.documentId.toHexString(),
+    citation.documentId,
+  ])).values()];
+  const [chunks, existingDocuments] = await Promise.all([
+    chunkIds.length === 0
+      ? Promise.resolve([])
+      : DocumentChunk.find({ _id: { $in: chunkIds }, userId })
+          .select("_id versionNumber chunkIndex contentType")
+          .lean()
+          .exec(),
+    documentIds.length === 0
+      ? Promise.resolve([])
+      : Document.find({ _id: { $in: documentIds }, userId })
+          .select("_id")
+          .lean()
+          .exec(),
+  ]);
+  const chunkById = new Map(chunks.map((chunk) => [chunk._id.toHexString(), chunk]));
+  const existingDocumentIds = new Set(existingDocuments.map((document) => document._id.toHexString()));
+
+  response.json({
+    messages: messages.map((message) => ({
+      id: message._id.toHexString(),
+      role: message.role,
+      content: message.content,
+      citations: message.citations.map((citation, index) => {
+        const chunk = chunkById.get(citation.chunkId.toHexString());
+        return {
+          number: citation.number ?? index + 1,
+          chunkId: citation.chunkId.toHexString(),
+          documentId: citation.documentId.toHexString(),
+          filename: citation.filename,
+          versionNumber: citation.versionNumber ?? chunk?.versionNumber ?? 1,
+          pageNumber: citation.pageNumber,
+          chunkIndex: citation.chunkIndex ?? chunk?.chunkIndex ?? 0,
+          contentType: citation.contentType ?? chunk?.contentType ?? "text",
+          quote: citation.quote,
+          sourceDeleted: !existingDocumentIds.has(citation.documentId.toHexString()),
+        };
+      }),
+      retrievalTrace: message.retrievalTrace,
+      abstained: message.abstained,
+      createdAt: message.createdAt,
+    })),
+  });
+});
 
 router.post("/sessions", requireAuth, async (request, response) => {
   const userId = request.userId;
@@ -68,6 +160,7 @@ router.post("/sessions", requireAuth, async (request, response) => {
       id: session._id.toHexString(),
       title: session.title,
       createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
     },
   });
 });
@@ -98,7 +191,7 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
     return;
   }
 
-  const chatSession = await ChatSession.findOne({ _id: sessionId, userId }).select("_id");
+  const chatSession = await ChatSession.findOne({ _id: sessionId, userId }).select("_id title");
   if (chatSession === null) {
     response.status(404).json({ error: "Chat session not found." });
     return;
@@ -157,7 +250,11 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
     retrievalTrace: null,
     abstained: false,
   });
-  await ChatSession.updateOne({ _id: sessionId, userId }, { $set: { updatedAt: new Date() } });
+  const sessionUpdates: { updatedAt: Date; title?: string } = { updatedAt: new Date() };
+  if (!recentMessages.some((message) => message.role === "user")) {
+    sessionUpdates.title = createSessionTitle(parsedBody.data.message);
+  }
+  await ChatSession.updateOne({ _id: sessionId, userId }, { $set: sessionUpdates });
 
   const retrieval = await retrieveChunks({
     userId,
@@ -186,7 +283,7 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
 
   try {
     await sendSse(response, "retrieval", {
-      citations,
+      citations: [],
       trace: retrieval.trace,
       abstained: retrieval.abstained,
     }, controller.signal);
@@ -215,7 +312,9 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
         }, controller.signal);
         await sendSse(response, "token", { token: answer }, controller.signal);
       } else {
-        answer = generated.answer;
+        const filtered = filterUsedCitations(generated.answer, citations);
+        answer = filtered.content;
+        citations = filtered.citations;
       }
     }
 
@@ -226,10 +325,14 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
         role: "assistant",
         content: answer,
         citations: citations.map((citation) => ({
+          number: citation.number,
           chunkId: new Types.ObjectId(citation.chunkId),
           documentId: new Types.ObjectId(citation.documentId),
           filename: citation.filename,
+          versionNumber: citation.versionNumber,
           pageNumber: citation.pageNumber,
+          chunkIndex: citation.chunkIndex,
+          contentType: citation.contentType,
           quote: citation.quote,
         })),
         retrievalTrace: retrieval.trace,
@@ -297,6 +400,7 @@ function toCitations(chunks: readonly FusedChunk[]): StreamCitation[] {
     filename: chunk.filename,
     versionNumber: chunk.versionNumber,
     pageNumber: chunk.pageNumber,
+    chunkIndex: chunk.chunkIndex,
     contentType: chunk.contentType,
     quote: chunk.content,
   }));
@@ -307,6 +411,14 @@ function parseObjectId(value: string | string[] | undefined): Types.ObjectId | u
     return undefined;
   }
   return new Types.ObjectId(value);
+}
+
+function createSessionTitle(message: string): string {
+  const normalized = message.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (normalized.length <= 60) {
+    return normalized || "New chat";
+  }
+  return `${normalized.slice(0, 57).trimEnd()}...`;
 }
 
 export default router;

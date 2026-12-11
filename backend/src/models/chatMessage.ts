@@ -3,10 +3,14 @@ import { model, Schema, Types, type HydratedDocument } from "mongoose";
 export type ChatMessageRole = "user" | "assistant";
 
 export interface ChatCitation {
+  number?: number;
   chunkId: Types.ObjectId;
   documentId: Types.ObjectId;
   filename: string;
+  versionNumber?: number;
   pageNumber: number;
+  chunkIndex?: number;
+  contentType?: "text" | "table";
   quote: string;
 }
 
@@ -25,10 +29,14 @@ export type ChatMessageDocument = HydratedDocument<ChatMessageRecord>;
 
 const citationSchema = new Schema<ChatCitation>(
   {
+    number: { type: Number, min: 1 },
     chunkId: { type: Schema.Types.ObjectId, ref: "DocumentChunk", required: true },
     documentId: { type: Schema.Types.ObjectId, ref: "Document", required: true },
     filename: { type: String, required: true },
+    versionNumber: { type: Number, min: 1 },
     pageNumber: { type: Number, required: true, min: 1 },
+    chunkIndex: { type: Number, min: 0 },
+    contentType: { type: String, enum: ["text", "table"] },
     quote: { type: String, required: true },
   },
   { _id: false },

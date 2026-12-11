@@ -28,6 +28,7 @@ import type {
   DocumentBrief,
   DocumentStatus,
   PipelineActivity,
+  RetrievalUnderstanding,
   UploadJob,
   WorkspaceDocument,
 } from "../../components/workspace/types";
@@ -52,6 +53,7 @@ export default function WorkspacePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadJob, setUploadJob] = useState<UploadJob | null>(null);
   const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
+  const [documentsLoaded, setDocumentsLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadStartedAt, setUploadStartedAt] = useState<number | null>(null);
@@ -127,6 +129,11 @@ export default function WorkspacePage() {
       .catch((cause: unknown) => {
         if (active) {
           setError(cause instanceof Error ? cause.message : "Could not load your documents.");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setDocumentsLoaded(true);
         }
       });
 
@@ -317,6 +324,7 @@ export default function WorkspacePage() {
       setUploadJob(null);
       setUploadStartedAt(null);
       setDocuments([]);
+      setDocumentsLoaded(false);
       setSelectedFile(null);
       setActiveDocumentId(null);
       setSelectedDocumentIds([]);
@@ -711,6 +719,8 @@ export default function WorkspacePage() {
                   <ChatPanel
                     ref={chatPanel}
                     documentIds={selectedReadyDocumentIds}
+                    availableDocumentIds={documents.map((document) => document.documentId)}
+                    documentsLoaded={documentsLoaded}
                     onOpenCitation={(citation) => {
                       const citedDocument = documents.find(
                         (document) => document.documentId === citation.documentId,
@@ -718,9 +728,15 @@ export default function WorkspacePage() {
                       if (citedDocument !== undefined) {
                         setActiveDocumentId(citedDocument.documentId);
                         setViewer({ document: citedDocument, citation });
-                      } else {
-                        setError("The cited document is no longer available in your active library.");
                       }
+                    }}
+                    onInspectTrace={(trace: RetrievalUnderstanding) => {
+                      setPipelineActivity({
+                        state: "complete",
+                        detail: "Inspecting the saved retrieval trace for this answer.",
+                        queryUnderstanding: trace,
+                      });
+                      setPipelineInspectorOpen(true);
                     }}
                     onPipelineActivityChange={setPipelineActivity}
                   />

@@ -8,10 +8,17 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Copy, LoaderCircle, MessageSquareText, Plus, Send, Sparkles } from "lucide-react";
-import type { ChatCitation, PipelineActivity, RetrievalUnderstanding } from "./types";
+import type {
+  ChatCitation,
+  PipelineActivity,
+  RetrievalCandidate,
+  RetrievalUnderstanding,
+} from "./types";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
@@ -20,11 +27,17 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   citations: ChatCitation[];
+  retrievalTrace: RetrievalUnderstanding | null;
+  retrievalTraceUnavailable: boolean;
+  abstained: boolean;
 }
 
 interface ChatPanelProps {
   documentIds: string[];
+  availableDocumentIds: string[];
+  documentsLoaded: boolean;
   onOpenCitation: (citation: ChatCitation) => void;
+  onInspectTrace: (trace: RetrievalUnderstanding) => void;
   onPipelineActivityChange: (activity: PipelineActivity) => void;
 }
 
@@ -34,21 +47,42 @@ export interface ChatPanelHandle {
 }
 
 const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel(
-  { documentIds, onOpenCitation, onPipelineActivityChange },
+  {
+    documentIds,
+    availableDocumentIds,
+    documentsLoaded,
+    onOpenCitation,
+    onInspectTrace,
+    onPipelineActivityChange,
+  },
   ref,
 ) {
+  const router = useRouter();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hydrating, setHydrating] = useState(true);
+  const [creatingSession, setCreatingSession] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [hoveredCitationChunkId, setHoveredCitationChunkId] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
   const endOfMessages = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
+  const hydratingRef = useRef(true);
+  const creatingSessionRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncSessionUrl = useCallback(
+    (activeSessionId: string): void => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("session", activeSessionId);
+      router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
+    },
+    [router],
+  );
 
   useEffect(() => {
     endOfMessages.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
@@ -64,21 +98,109 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
     [],
   );
 
-  const startNewChat = useCallback(() => {
-    if (busyRef.current) {
+  useEffect(() => {
+    let active = true;
+
+    async function hydrateActiveSession(): Promise<void> {
+      hydratingRef.current = true;
+      setHydrating(true);
+      setError(null);
+      try {
+        let requestedSessionId = new URLSearchParams(window.location.search).get("session");
+        if (requestedSessionId === null) {
+          const sessions = await fetchSessions();
+          requestedSessionId = sessions[0]?.id ?? null;
+        }
+        if (requestedSessionId === null) {
+          return;
+        }
+        const history = await fetchSessionMessages(requestedSessionId);
+        if (!active) {
+          return;
+        }
+        sessionIdRef.current = requestedSessionId;
+        setSessionId(requestedSessionId);
+        setMessages(history);
+        syncSessionUrl(requestedSessionId);
+        const latestTrace = [...history]
+          .reverse()
+          .find((message) => message.role === "assistant" && message.retrievalTrace !== null)
+          ?.retrievalTrace;
+        if (latestTrace !== undefined && latestTrace !== null) {
+          onPipelineActivityChange({
+            state: "complete",
+            detail: "Loaded the latest saved retrieval trace.",
+            queryUnderstanding: latestTrace,
+          });
+        }
+      } catch (cause: unknown) {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Could not restore this chat session.");
+        }
+      } finally {
+        if (active) {
+          hydratingRef.current = false;
+          setHydrating(false);
+        }
+      }
+    }
+
+    void hydrateActiveSession();
+    return () => {
+      active = false;
+    };
+  }, [onPipelineActivityChange, syncSessionUrl]);
+
+  const availableDocumentIdsKey = availableDocumentIds.join("|");
+  useEffect(() => {
+    if (!documentsLoaded) {
       return;
     }
-    sessionIdRef.current = null;
-    setSessionId(null);
-    setMessages([]);
+    const availableIds = new Set(availableDocumentIdsKey.split("|").filter(Boolean));
+    setMessages((current) =>
+      current.map((message) => ({
+        ...message,
+        citations: message.citations.map((citation) => ({
+          ...citation,
+          sourceUnavailable: !citation.sourceDeleted && !availableIds.has(citation.documentId),
+        })),
+      })),
+    );
+  }, [availableDocumentIdsKey, documentsLoaded]);
+
+  const startNewChat = useCallback(() => {
+    if (busyRef.current || creatingSessionRef.current || hydratingRef.current) {
+      return;
+    }
     setError(null);
-    onPipelineActivityChange({ state: "idle", detail: "Waiting for a question." });
-  }, [onPipelineActivityChange]);
+    creatingSessionRef.current = true;
+    setCreatingSession(true);
+    void createSession()
+      .then((newSessionId) => {
+        sessionIdRef.current = newSessionId;
+        setSessionId(newSessionId);
+        setMessages([]);
+        setHoveredCitationChunkId(null);
+        syncSessionUrl(newSessionId);
+        onPipelineActivityChange({ state: "idle", detail: "Waiting for a question." });
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : "Could not start a new chat.");
+      })
+      .finally(() => {
+        creatingSessionRef.current = false;
+        setCreatingSession(false);
+      });
+  }, [onPipelineActivityChange, syncSessionUrl]);
 
   const sendMessage = useCallback(
     async (rawQuestion: string): Promise<void> => {
       const question = rawQuestion.trim();
       if (question.length === 0) {
+        return;
+      }
+      if (hydratingRef.current || creatingSessionRef.current) {
+        setError("Wait for the current chat session to finish loading.");
         return;
       }
       if (busyRef.current) {
@@ -106,12 +228,29 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           currentSessionId = await createSession(controller.signal);
           sessionIdRef.current = currentSessionId;
           setSessionId(currentSessionId);
+          syncSessionUrl(currentSessionId);
         }
 
         setMessages((current) => [
           ...current,
-          { id: userMessageId, role: "user", content: question, citations: [] },
-          { id: assistantMessageId, role: "assistant", content: "", citations: [] },
+          {
+            id: userMessageId,
+            role: "user",
+            content: question,
+            citations: [],
+            retrievalTrace: null,
+            retrievalTraceUnavailable: false,
+            abstained: false,
+          },
+          {
+            id: assistantMessageId,
+            role: "assistant",
+            content: "",
+            citations: [],
+            retrievalTrace: null,
+            retrievalTraceUnavailable: false,
+            abstained: false,
+          },
         ]);
         const response = await fetch(
           `${apiBaseUrl}/api/chat/sessions/${currentSessionId}/messages`,
@@ -133,7 +272,12 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           onRetrieval: (citations, abstained, understanding) => {
             queryUnderstanding = understanding;
             setMessages((current) =>
-              updateMessage(current, assistantMessageId, (message) => ({ ...message, citations })),
+              updateMessage(current, assistantMessageId, (message) => ({
+                ...message,
+                citations,
+                retrievalTrace: understanding ?? null,
+                abstained,
+              })),
             );
             onPipelineActivityChange(
               abstained
@@ -144,7 +288,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
                   }
                 : {
                     state: "generating",
-                    detail: `${citations.length} source${citations.length === 1 ? "" : "s"} found; grounding the answer.`,
+                    detail: `${understanding?.totalChunksAnalyzed ?? citations.length} candidate section${(understanding?.totalChunksAnalyzed ?? citations.length) === 1 ? "" : "s"} retrieved; grounding the answer.`,
                     ...(understanding === undefined ? {} : { queryUnderstanding: understanding }),
                   },
             );
@@ -163,6 +307,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
                 ...message,
                 content,
                 citations,
+                abstained: citations.length === 0 && message.abstained,
               })),
             );
             onPipelineActivityChange({
@@ -189,7 +334,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
         }
       }
     },
-    [documentIds, onPipelineActivityChange],
+    [documentIds, onPipelineActivityChange, syncSessionUrl],
   );
 
   useImperativeHandle(
@@ -226,6 +371,25 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
     }
   }
 
+  function openCitation(citation: ChatCitation): void {
+    if (citation.sourceDeleted || !documentsLoaded) {
+      return;
+    }
+    const availableIds = new Set(availableDocumentIdsKey.split("|").filter(Boolean));
+    if (!availableIds.has(citation.documentId)) {
+      setMessages((current) =>
+        current.map((message) => ({
+          ...message,
+          citations: message.citations.map((item) =>
+            item.chunkId === citation.chunkId ? { ...item, sourceUnavailable: true } : item,
+          ),
+        })),
+      );
+      return;
+    }
+    onOpenCitation(citation);
+  }
+
   return (
     <section
       className="flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/45 backdrop-blur-2xl"
@@ -247,7 +411,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
         </div>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || hydrating || creatingSession}
           onClick={startNewChat}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-cyan-100/20 hover:text-white disabled:opacity-40"
         >
@@ -257,7 +421,22 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
       </header>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
-        {messages.length === 0 ? (
+        {hydrating ? (
+          <div className="space-y-4 py-2" role="status" aria-label="Loading saved conversation">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className={`max-w-[82%] space-y-3 rounded-2xl border border-white/[0.06] p-4 ${
+                  item === 1 ? "ml-auto" : ""
+                }`}
+              >
+                <div className="h-2 w-16 animate-pulse rounded bg-white/[0.08]" />
+                <div className="h-2 w-full animate-pulse rounded bg-white/[0.06]" />
+                <div className="h-2 w-4/5 animate-pulse rounded bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
+        ) : messages.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center px-6 text-center">
             <span className="grid size-11 place-items-center rounded-2xl border border-cyan-100/10 bg-cyan-100/[0.04] text-cyan-100/80">
               <Sparkles size={17} aria-hidden="true" />
@@ -281,24 +460,62 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
                   {message.role === "user" ? "You" : "DocuLens"}
                 </p>
-                {message.role === "assistant" && message.content.length > 0 && (
-                  <button
-                    type="button"
-                    aria-label="Copy verified answer with citations"
-                    onClick={() => void copyWithCitations(message)}
-                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-slate-500 transition hover:bg-white/[0.06] hover:text-cyan-100"
-                  >
-                    {copiedMessageId === message.id ? (
-                      <Check size={12} aria-hidden="true" />
-                    ) : (
-                      <Copy size={12} aria-hidden="true" />
+                {message.role === "assistant" && (
+                  <div className="flex items-center gap-1">
+                    {message.retrievalTrace !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trace = message.retrievalTrace;
+                          if (trace !== null) {
+                            onInspectTrace(trace);
+                          }
+                        }}
+                        className="rounded-md px-2 py-1 text-[10px] text-slate-500 transition hover:bg-white/[0.06] hover:text-cyan-100"
+                      >
+                        Inspect RAG
+                      </button>
                     )}
-                    {copiedMessageId === message.id ? "Copied" : "Copy with citations"}
-                  </button>
+                    {message.content.length > 0 && (
+                      <button
+                        type="button"
+                        aria-label="Copy verified answer with citations"
+                        onClick={() => void copyWithCitations(message)}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-slate-500 transition hover:bg-white/[0.06] hover:text-cyan-100"
+                      >
+                        {copiedMessageId === message.id ? (
+                          <Check size={12} aria-hidden="true" />
+                        ) : (
+                          <Copy size={12} aria-hidden="true" />
+                        )}
+                        {copiedMessageId === message.id ? "Copied" : "Copy with citations"}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
+              {message.abstained && (
+                <div className="mt-3 rounded-xl border border-amber-200/10 bg-amber-100/[0.035] px-3 py-2 text-[11px] leading-5 text-amber-100/70">
+                  I couldn&apos;t find enough supporting evidence in the loaded documents to answer this.
+                </div>
+              )}
+              {message.retrievalTraceUnavailable && (
+                <p className="mt-2 text-[10px] text-slate-500">
+                  Saved retrieval details are unavailable for this message.
+                </p>
+              )}
               {message.content.length > 0 ? (
-                <p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-slate-300">{message.content}</p>
+                <p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-slate-300">
+                  {message.role === "assistant"
+                    ? renderCitationAwareContent(
+                        message.content,
+                        message.citations,
+                        openCitation,
+                        hoveredCitationChunkId,
+                        setHoveredCitationChunkId,
+                      )
+                    : message.content}
+                </p>
               ) : (
                 <p className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
                   <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -307,17 +524,47 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
               )}
               {message.citations.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-3">
-                  {message.citations.map((citation) => (
-                    <button
-                      type="button"
-                      key={`${message.id}-${citation.number}-${citation.chunkId}`}
-                      onClick={() => onOpenCitation(citation)}
-                      title={`${citation.filename} · page ${citation.pageNumber}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-cyan-100/15 bg-cyan-100/[0.045] px-2.5 py-1 text-[10px] font-medium text-cyan-100 transition hover:border-cyan-100/35 hover:bg-cyan-100/[0.09]"
-                    >
-                      [{citation.number}] {citation.filename} · p.{citation.pageNumber}
-                    </button>
-                  ))}
+                  {message.citations.map((citation) =>
+                    citation.sourceDeleted || citation.sourceUnavailable || !documentsLoaded ? (
+                      <span
+                        key={`${message.id}-${citation.number}-${citation.chunkId}`}
+                        onMouseEnter={() => setHoveredCitationChunkId(citation.chunkId)}
+                        onMouseLeave={() => setHoveredCitationChunkId(null)}
+                        title={
+                          citation.sourceDeleted
+                            ? "This source document was deleted."
+                            : citation.sourceUnavailable
+                              ? "This source is not available in the active workspace."
+                              : "Checking source availability…"
+                        }
+                        className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500"
+                      >
+                        [{citation.number}] {citation.sourceDeleted
+                          ? "Source deleted"
+                          : documentsLoaded
+                            ? "Source unavailable"
+                            : "Checking source"}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        key={`${message.id}-${citation.number}-${citation.chunkId}`}
+                        onClick={() => openCitation(citation)}
+                        onMouseEnter={() => setHoveredCitationChunkId(citation.chunkId)}
+                        onMouseLeave={() => setHoveredCitationChunkId(null)}
+                        onFocus={() => setHoveredCitationChunkId(citation.chunkId)}
+                        onBlur={() => setHoveredCitationChunkId(null)}
+                        title={`${citation.filename} · page ${citation.pageNumber}\n${citation.quote}`}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition ${
+                          hoveredCitationChunkId === citation.chunkId
+                            ? "border-cyan-100/45 bg-cyan-100/[0.14] text-cyan-50"
+                            : "border-cyan-100/15 bg-cyan-100/[0.045] text-cyan-100 hover:border-cyan-100/35 hover:bg-cyan-100/[0.09]"
+                        }`}
+                      >
+                        [{citation.number}] {citation.filename} · p.{citation.pageNumber}
+                      </button>
+                    ),
+                  )}
                 </div>
               )}
             </article>
@@ -337,7 +584,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           <textarea
             aria-label="Ask a question about your documents"
             className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-xs leading-5 text-slate-100 outline-none placeholder:text-slate-600"
-            disabled={busy}
+            disabled={busy || hydrating || creatingSession}
             maxLength={10_000}
             placeholder="Ask a question about your documents…"
             value={input}
@@ -352,7 +599,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           <button
             type="submit"
             aria-label="Send question"
-            disabled={busy || input.trim().length === 0}
+            disabled={busy || hydrating || creatingSession || input.trim().length === 0}
             className="grid size-9 shrink-0 place-items-center rounded-xl bg-cyan-200 text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? (
@@ -499,8 +746,10 @@ function readCitations(value: unknown): ChatCitation[] | undefined {
       typeof entry.filename !== "string" ||
       typeof entry.versionNumber !== "number" ||
       typeof entry.pageNumber !== "number" ||
+      typeof entry.chunkIndex !== "number" ||
       (entry.contentType !== "text" && entry.contentType !== "table") ||
-      typeof entry.quote !== "string"
+      typeof entry.quote !== "string" ||
+      (entry.sourceDeleted !== undefined && typeof entry.sourceDeleted !== "boolean")
     ) {
       return undefined;
     }
@@ -511,8 +760,10 @@ function readCitations(value: unknown): ChatCitation[] | undefined {
       filename: entry.filename,
       versionNumber: entry.versionNumber,
       pageNumber: entry.pageNumber,
+      chunkIndex: entry.chunkIndex,
       contentType: entry.contentType,
       quote: entry.quote,
+      ...(entry.sourceDeleted === true ? { sourceDeleted: true } : {}),
     });
   }
   return citations;
@@ -531,21 +782,138 @@ function readRetrievalUnderstanding(value: unknown): RetrievalUnderstanding | un
   ) {
     return undefined;
   }
+  const candidates = readRetrievalCandidates(value.candidates);
+  if (candidates === undefined) {
+    return undefined;
+  }
   return {
     detectedIntent: value.detectedIntent,
     rewrittenQuery: value.rewrittenQuery,
     carriedForwardChunksCount: value.carriedForwardChunksCount,
     totalChunksAnalyzed: value.totalChunksAnalyzed,
+    candidates,
   };
 }
 
-async function createSession(signal: AbortSignal): Promise<string> {
+function readRetrievalCandidates(value: unknown): RetrievalCandidate[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const candidates: RetrievalCandidate[] = [];
+  for (const candidate of value) {
+    if (
+      !isRecord(candidate) ||
+      typeof candidate.candidateNumber !== "number" ||
+      typeof candidate.chunkId !== "string" ||
+      typeof candidate.documentId !== "string" ||
+      typeof candidate.filename !== "string" ||
+      typeof candidate.versionNumber !== "number" ||
+      typeof candidate.chunkIndex !== "number" ||
+      typeof candidate.pageNumber !== "number" ||
+      (candidate.contentType !== "text" && candidate.contentType !== "table") ||
+      typeof candidate.content !== "string" ||
+      typeof candidate.rrfScore !== "number" ||
+      (candidate.vectorScore !== undefined && typeof candidate.vectorScore !== "number") ||
+      (candidate.textScore !== undefined && typeof candidate.textScore !== "number")
+    ) {
+      return undefined;
+    }
+    candidates.push({
+      candidateNumber: candidate.candidateNumber,
+      chunkId: candidate.chunkId,
+      documentId: candidate.documentId,
+      filename: candidate.filename,
+      versionNumber: candidate.versionNumber,
+      chunkIndex: candidate.chunkIndex,
+      pageNumber: candidate.pageNumber,
+      contentType: candidate.contentType,
+      content: candidate.content,
+      ...(candidate.vectorScore === undefined ? {} : { vectorScore: candidate.vectorScore }),
+      ...(candidate.textScore === undefined ? {} : { textScore: candidate.textScore }),
+      rrfScore: candidate.rrfScore,
+    });
+  }
+  return candidates;
+}
+
+function renderCitationAwareContent(
+  content: string,
+  citations: readonly ChatCitation[],
+  onOpenCitation: (citation: ChatCitation) => void,
+  hoveredCitationChunkId: string | null,
+  onHoverCitation: (chunkId: string | null) => void,
+): ReactNode[] {
+  const citationsByNumber = new Map(citations.map((citation) => [citation.number, citation]));
+  const parts: ReactNode[] = [];
+  const markerPattern = /\[(\d+)\]/g;
+  let cursor = 0;
+  for (const match of content.matchAll(markerPattern)) {
+    const markerIndex = match.index;
+    const marker = match[0];
+    const citationNumber = Number(match[1]);
+    const citation = citationsByNumber.get(citationNumber);
+    if (markerIndex === undefined) {
+      continue;
+    }
+    if (markerIndex > cursor) {
+      parts.push(content.slice(cursor, markerIndex));
+    }
+    if (citation === undefined) {
+      parts.push(marker);
+    } else {
+      const highlighted = hoveredCitationChunkId === citation.chunkId;
+      parts.push(
+        <sup key={`${markerIndex}-${citation.chunkId}`} className="align-super">
+          {citation.sourceDeleted || citation.sourceUnavailable ? (
+            <span
+              onMouseEnter={() => onHoverCitation(citation.chunkId)}
+              onMouseLeave={() => onHoverCitation(null)}
+              title={
+                citation.sourceDeleted
+                  ? "This source document was deleted."
+                  : "This source is not available in the active workspace."
+              }
+              className="mx-0.5 inline-flex rounded-md border border-white/[0.08] px-1.5 py-0.5 align-middle text-[9px] font-semibold leading-none text-slate-500"
+            >
+              [{citation.number}]
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-label={`Open source ${citation.number}: ${citation.filename}, page ${citation.pageNumber}`}
+              onClick={() => onOpenCitation(citation)}
+              onMouseEnter={() => onHoverCitation(citation.chunkId)}
+              onMouseLeave={() => onHoverCitation(null)}
+              onFocus={() => onHoverCitation(citation.chunkId)}
+              onBlur={() => onHoverCitation(null)}
+              title={`${citation.filename} · page ${citation.pageNumber}\n${citation.quote}`}
+              className={`mx-0.5 inline-flex rounded-md border px-1.5 py-0.5 align-middle text-[9px] font-semibold leading-none transition ${
+                highlighted
+                  ? "border-cyan-100/45 bg-cyan-100/[0.14] text-cyan-50"
+                  : "border-cyan-100/20 bg-cyan-100/[0.06] text-cyan-100 hover:border-cyan-100/40 hover:bg-cyan-100/[0.12]"
+              }`}
+            >
+              [{citation.number}]
+            </button>
+          )}
+        </sup>,
+      );
+    }
+    cursor = markerIndex + marker.length;
+  }
+  if (cursor < content.length) {
+    parts.push(content.slice(cursor));
+  }
+  return parts;
+}
+
+async function createSession(signal?: AbortSignal): Promise<string> {
   const response = await fetch(`${apiBaseUrl}/api/chat/sessions`, {
     method: "POST",
     credentials: "include",
-    signal,
+    ...(signal === undefined ? {} : { signal }),
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ title: "Workspace chat" }),
+    body: JSON.stringify({}),
   });
   if (!response.ok) {
     throw new Error(await readResponseError(response));
@@ -555,6 +923,72 @@ async function createSession(signal: AbortSignal): Promise<string> {
     throw new Error("The server returned an invalid chat session.");
   }
   return payload.session.id;
+}
+
+async function fetchSessions(): Promise<Array<{ id: string }>> {
+  const response = await fetch(`${apiBaseUrl}/api/chat/sessions`, { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(await readResponseError(response));
+  }
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.sessions)) {
+    throw new Error("The server returned an invalid chat session list.");
+  }
+  const sessions: Array<{ id: string }> = [];
+  for (const session of payload.sessions) {
+    if (!isRecord(session) || typeof session.id !== "string") {
+      throw new Error("The server returned an invalid chat session.");
+    }
+    sessions.push({ id: session.id });
+  }
+  return sessions;
+}
+
+async function fetchSessionMessages(sessionId: string): Promise<ChatMessage[]> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
+    { credentials: "include" },
+  );
+  if (!response.ok) {
+    throw new Error(await readResponseError(response));
+  }
+  const payload: unknown = await response.json();
+  if (!isRecord(payload) || !Array.isArray(payload.messages)) {
+    throw new Error("The server returned invalid chat history.");
+  }
+  return payload.messages.map((value): ChatMessage => {
+    if (
+      !isRecord(value) ||
+      typeof value.id !== "string" ||
+      (value.role !== "user" && value.role !== "assistant") ||
+      typeof value.content !== "string"
+    ) {
+      throw new Error("The server returned an invalid chat message.");
+    }
+    const citations = readCitations(value.citations);
+    if (citations === undefined) {
+      throw new Error("The server returned invalid source citations.");
+    }
+    let retrievalTrace: RetrievalUnderstanding | null = null;
+    let retrievalTraceUnavailable = false;
+    if (value.retrievalTrace !== null && value.retrievalTrace !== undefined) {
+      const parsedTrace = readRetrievalUnderstanding(value.retrievalTrace);
+      if (parsedTrace === undefined) {
+        retrievalTraceUnavailable = true;
+      } else {
+        retrievalTrace = parsedTrace;
+      }
+    }
+    return {
+      id: value.id,
+      role: value.role,
+      content: value.content,
+      citations,
+      retrievalTrace,
+      retrievalTraceUnavailable,
+      abstained: value.abstained === true,
+    };
+  });
 }
 
 async function readResponseError(response: Response): Promise<string> {

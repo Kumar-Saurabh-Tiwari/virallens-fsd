@@ -48,8 +48,11 @@ export interface ChatCitation {
   filename: string;
   versionNumber: number;
   pageNumber: number;
+  chunkIndex: number;
   contentType: "text" | "table";
   quote: string;
+  sourceDeleted?: boolean;
+  sourceUnavailable?: boolean;
 }
 
 export interface ReaderSection {
@@ -101,4 +104,20 @@ export interface RetrievalUnderstanding {
   rewrittenQuery: string;
   carriedForwardChunksCount: number;
   totalChunksAnalyzed: number;
+  candidates: RetrievalCandidate[];
+}
+
+export interface RetrievalCandidate {
+  candidateNumber: number;
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  versionNumber: number;
+  chunkIndex: number;
+  pageNumber: number;
+  contentType: "text" | "table";
+  content: string;
+  vectorScore?: number;
+  textScore?: number;
+  rrfScore: number;
 }

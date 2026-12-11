@@ -38,6 +38,7 @@ DocuLens turns uploaded documents into searchable, summarized content. The landi
 - Use the `Cmd+K` / `Ctrl+K` command palette to find documents, open version diffs, start a new chat, or toggle the live RAG pipeline inspector.
 - Ask conversational follow-ups that use recent chat history, active document briefs, and cited sections from the previous answer; the RAG inspector shows the detected intent and rewritten retrieval query.
 - Copy assistant answers with formatted source footnotes using **Copy with citations**.
+- Show only sources cited by the final answer as clickable inline and source-list badges; hover to preview the source excerpt and click to jump to the exact section.
 - Open or download the original uploaded file.
 - Keep document versions grouped by normalized filename; replacing a document creates a newer version.
 - Compare a ready version with its immediate predecessor, including added/removed text and table rows; cache the generated change summary on the active version.

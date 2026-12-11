@@ -13,6 +13,7 @@ export interface SearchCandidate {
   isActiveVersion: boolean;
   filename: string;
   versionNumber: number;
+  chunkIndex: number;
   pageNumber: number;
   content: string;
   contentType: ChunkContentType;
@@ -30,10 +31,17 @@ export interface ChunkScoreTrace {
   documentId: string;
   filename: string;
   versionNumber: number;
+  chunkIndex: number;
   pageNumber: number;
   vectorScore?: number;
   textScore?: number;
   rrfScore: number;
+}
+
+export interface RetrievalCandidateTrace extends ChunkScoreTrace {
+  candidateNumber: number;
+  contentType: ChunkContentType;
+  content: string;
 }
 
 export interface RetrievalTrace {
@@ -51,6 +59,7 @@ export interface RetrievalTrace {
   rewrittenQuery: string;
   carriedForwardChunksCount: number;
   totalChunksAnalyzed: number;
+  candidates: RetrievalCandidateTrace[];
   vectorScores: ChunkScoreTrace[];
   keywordScores: ChunkScoreTrace[];
   fusedScores: ChunkScoreTrace[];
