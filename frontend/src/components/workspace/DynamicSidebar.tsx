@@ -325,7 +325,7 @@ function SidebarPanel({
             title="Upload document"
             aria-label="Upload document"
             onClick={onUploadClick}
-            className="grid size-10 place-items-center rounded-xl bg-cyan-200 text-slate-950 transition hover:bg-cyan-100"
+            className="cream-button-primary grid size-10 place-items-center rounded-xl bg-cyan-200 text-slate-950 transition hover:bg-cyan-100"
           >
             <Plus size={18} aria-hidden="true" />
           </button>
@@ -509,7 +509,7 @@ function SidebarPanel({
               onDropFile(file);
             }
           }}
-          className={`group flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 text-center transition ${
+          className={`cream-button-glass group flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-4 text-center transition ${
             dragging
               ? "border-cyan-100/60 bg-cyan-100/[0.09]"
               : "border-white/10 bg-white/[0.02] hover:border-cyan-100/30 hover:bg-cyan-100/[0.035]"
@@ -545,7 +545,7 @@ function SidebarPanel({
                 type="button"
                 aria-pressed={filter === option}
                 onClick={() => setFilter(option)}
-                className={`rounded-full border px-2.5 py-1 text-[10px] transition ${
+                className={`cream-pill-button rounded-full border px-2.5 py-1 text-[10px] transition ${
                   filter === option
                     ? "border-cyan-100/20 bg-cyan-100/[0.08] text-cyan-100"
                     : "border-white/[0.07] text-slate-500 hover:border-white/15 hover:text-slate-300"

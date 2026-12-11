@@ -33,7 +33,7 @@ export default function PipelineInspector({
       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 8 }}
-      className="rounded-2xl border border-cyan-100/10 bg-[#0b1019]/80 p-4 sm:p-5"
+      className="pipeline-inspector rounded-2xl border border-cyan-100/10 bg-[#0b1019]/80 p-4 sm:p-5"
       aria-labelledby="pipeline-inspector-heading"
     >
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

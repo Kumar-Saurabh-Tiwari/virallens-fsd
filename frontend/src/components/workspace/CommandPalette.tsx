@@ -214,7 +214,7 @@ export default function CommandPalette({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[11px] text-slate-400 transition hover:border-cyan-100/20 hover:text-white"
+        className="cream-button-glass inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[11px] text-slate-400 transition hover:border-cyan-100/20 hover:text-white"
         aria-label="Open command palette with Command+K or Control+K"
       >
         <Search size={13} aria-hidden="true" />

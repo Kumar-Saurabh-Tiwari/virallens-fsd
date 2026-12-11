@@ -62,7 +62,7 @@ export default function DownloadRefinedPdfButton({
         className={
           variant === "menu"
             ? "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-200 transition hover:bg-cyan-100/[0.08] hover:text-cyan-100 disabled:opacity-50"
-            : "inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:cursor-wait disabled:opacity-60"
+            : "cream-button-secondary inline-flex items-center justify-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:cursor-wait disabled:opacity-60"
         }
       >
         {busy ? (

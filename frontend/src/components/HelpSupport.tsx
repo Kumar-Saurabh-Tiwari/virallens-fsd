@@ -100,7 +100,7 @@ export default function HelpSupport({
           aria-label="Help & Support"
           title="Help & Support"
           onClick={() => setOpen(true)}
-          className={`inline-flex items-center gap-2 rounded-xl border border-border bg-surface text-xs font-medium text-foreground shadow-sm transition hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+          className={`cream-button-glass inline-flex items-center gap-2 rounded-xl border border-border bg-surface text-xs font-medium text-foreground shadow-sm transition hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
             compact ? "size-10 justify-center" : "px-3 py-2"
           }`}
         >
@@ -188,14 +188,14 @@ export default function HelpSupport({
                       <button
                         type="button"
                         onClick={() => void copyEmail()}
-                        className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium transition hover:border-accent/40"
+                        className="cream-button-glass inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium transition hover:border-accent/40"
                       >
                         {copyState === "copied" ? <Check size={14} aria-hidden="true" /> : <ClipboardCopy size={14} aria-hidden="true" />}
                         Copy Email
                       </button>
                       <a
                         href="mailto:hello@skumar.space"
-                        className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white transition hover:brightness-95"
+                        className="cream-button-primary inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white transition hover:brightness-95"
                       >
                         <Mail size={14} aria-hidden="true" />
                         Email Support

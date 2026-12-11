@@ -293,7 +293,7 @@ export default function OptimizedDocumentViewer({
                     type="button"
                     onClick={() => void showDiff()}
                     disabled={comparisonLoading}
-                    className="inline-flex items-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:opacity-50"
+                    className="cream-button-secondary inline-flex items-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:opacity-50"
                   >
                     {comparisonLoading ? (
                       <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -443,11 +443,11 @@ function MarkdownTable({ content }: { content: string }) {
   const bodyRows = rows.filter((_, index) => index !== separatorIndex && !(headers.length > 0 && index === 0));
 
   if (rows.length === 0) {
-    return <pre className="overflow-x-auto whitespace-pre-wrap text-xs leading-5 text-slate-300">{content}</pre>;
+    return <pre className="markdown-code overflow-x-auto whitespace-pre-wrap text-xs leading-5 text-slate-300">{content}</pre>;
   }
   return (
     <div className="overflow-x-auto rounded-lg border border-white/[0.06]">
-      <table className="w-full border-collapse text-left text-xs">
+      <table className="markdown-table w-full border-collapse text-left text-xs">
         {headers.length > 0 && (
           <thead className="bg-white/[0.035] text-slate-200">
             <tr>{headers.map((cell, index) => <th className="border-b border-white/[0.07] px-3 py-2 font-medium" key={`${index}-${cell}`}>{cell}</th>)}</tr>

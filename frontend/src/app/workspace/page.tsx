@@ -555,7 +555,7 @@ export default function WorkspacePage() {
               </div>
             ) : user === null ? (
               <div className="flex flex-1 items-center justify-center py-10">
-                <div className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-950/70 p-7 shadow-2xl backdrop-blur-xl sm:p-9">
+                <div className="cream-auth-card w-full max-w-md rounded-3xl border border-white/10 bg-slate-950/70 p-7 shadow-2xl backdrop-blur-xl sm:p-9">
                   <p className="text-sm font-medium text-cyan-200">YOUR DOCUMENT WORKSPACE</p>
                   <h1 className="mt-3 text-3xl font-semibold tracking-tight">
                     {authMode === "register" ? "Create your account" : "Welcome back"}
@@ -574,7 +574,7 @@ export default function WorkspacePage() {
                         Name
                         <input
                           autoComplete="name"
-                          className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
+                          className="cream-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
                           maxLength={100}
                           required
                           value={name}
@@ -586,7 +586,7 @@ export default function WorkspacePage() {
                       Email
                       <input
                         autoComplete="email"
-                        className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
+                        className="cream-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
                         maxLength={254}
                         required
                         type="email"
@@ -598,7 +598,7 @@ export default function WorkspacePage() {
                       Password
                       <input
                         autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                        className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
+                        className="cream-input w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/50"
                         minLength={authMode === "register" ? 8 : 1}
                         maxLength={72}
                         required
@@ -611,7 +611,7 @@ export default function WorkspacePage() {
                       )}
                     </label>
                     <button
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-200 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="cream-button-primary flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-200 px-4 py-3 font-semibold text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-60"
                       disabled={busy}
                       type="submit"
                     >
@@ -661,7 +661,7 @@ export default function WorkspacePage() {
 
                 <div className="mt-7 grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
                   <form
-                    className="rounded-3xl border border-white/[0.09] bg-slate-950/45 p-4 shadow-[0_24px_70px_-52px_rgba(34,211,238,0.3)] backdrop-blur-2xl sm:p-5"
+                    className="cream-upload-panel rounded-3xl border border-white/[0.09] bg-slate-950/45 p-4 shadow-[0_24px_70px_-52px_rgba(34,211,238,0.3)] backdrop-blur-2xl sm:p-5"
                     onSubmit={(event) => void submitUpload(event)}
                   >
                     <input
@@ -728,7 +728,7 @@ export default function WorkspacePage() {
                       </button>
                     </div>
                     <button
-                      className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-200 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="cream-button-primary mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-200 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-45"
                       disabled={busy || selectedFile === null}
                       type="submit"
                     >
@@ -759,7 +759,7 @@ export default function WorkspacePage() {
                           <button
                             type="button"
                             onClick={() => setSelectedDocumentIds([])}
-                            className="rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-medium text-muted transition hover:bg-surface-raised hover:text-foreground"
+                            className="cream-button-glass rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-medium text-muted transition hover:bg-surface-raised hover:text-foreground"
                           >
                             Clear filter
                           </button>

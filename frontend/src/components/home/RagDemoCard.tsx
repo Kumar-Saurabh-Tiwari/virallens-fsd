@@ -120,7 +120,7 @@ export default function RagDemoCard() {
       viewport={{ once: true, amount: 0.2 }}
       transition={{ type: "spring", stiffness: 180, damping: 24, delay: 0.08 }}
       aria-label="Interactive live retrieval demo"
-      className="overflow-hidden rounded-[1.75rem] border border-white/[0.11] bg-[#0b0e18]/80 shadow-[0_30px_120px_-55px_rgba(34,211,238,0.22)] backdrop-blur-2xl"
+      className="rag-demo-card overflow-hidden rounded-[1.75rem] border border-white/[0.11] bg-[#0b0e18]/80 shadow-[0_30px_120px_-55px_rgba(34,211,238,0.22)] backdrop-blur-2xl"
     >
       <div className="flex items-center justify-between gap-4 border-b border-white/[0.07] px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
@@ -230,7 +230,7 @@ export default function RagDemoCard() {
                   type="button"
                   aria-label="Show source citation"
                   onClick={() => setPhase("source")}
-                  className="ml-1 inline-flex h-[18px] -translate-y-px items-center justify-center rounded-full border border-cyan-100/25 bg-cyan-100/[0.09] px-1 align-middle text-[9px] font-semibold text-cyan-100 transition hover:bg-cyan-100/20"
+                  className="rag-demo-citation ml-1 inline-flex h-[18px] -translate-y-px items-center justify-center rounded-full border border-cyan-100/25 bg-cyan-100/[0.09] px-1 align-middle text-[9px] font-semibold text-cyan-100 transition hover:bg-cyan-100/20"
                 >
                   [1]
                 </button>
@@ -253,7 +253,7 @@ export default function RagDemoCard() {
                 type="button"
                 aria-pressed={index === activeIndex}
                 onClick={() => selectDemo(index)}
-                className={`rounded-full border px-2.5 py-1.5 text-[10px] transition ${
+                className={`cream-pill-button rounded-full border px-2.5 py-1.5 text-[10px] transition ${
                   index === activeIndex
                     ? "border-cyan-100/20 bg-cyan-100/[0.08] text-cyan-100"
                     : "border-white/[0.07] text-slate-500 hover:border-white/15 hover:text-slate-300"
@@ -309,7 +309,7 @@ function AnimateSource({
       initial={reduceMotion ? false : { opacity: 0, x: 18, scale: 0.98 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 220, damping: 23 }}
-      className="mt-4 rounded-xl border border-cyan-100/15 bg-cyan-100/[0.035] p-4 shadow-[0_16px_50px_-34px_rgba(34,211,238,0.45)]"
+      className="rag-demo-source-card mt-4 rounded-xl border border-cyan-100/15 bg-cyan-100/[0.035] p-4 shadow-[0_16px_50px_-34px_rgba(34,211,238,0.45)]"
     >
       <div className="flex items-start gap-3">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-cyan-100/10 bg-cyan-100/[0.07] text-cyan-100">

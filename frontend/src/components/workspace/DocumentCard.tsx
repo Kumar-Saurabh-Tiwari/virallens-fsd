@@ -73,7 +73,7 @@ export default function DocumentCard({
         layout: { type: "spring", stiffness: 280, damping: 30 },
         boxShadow: { duration: reduceMotion ? 0 : 1.4 },
       }}
-      className={`group rounded-2xl border p-3.5 transition-colors ${
+      className={`workspace-document-card group rounded-2xl border p-3.5 transition-colors ${
         active
           ? "border-cyan-100/20 bg-cyan-100/[0.045]"
           : "border-white/[0.07] bg-white/[0.025] hover:border-cyan-100/20 hover:bg-white/[0.045]"

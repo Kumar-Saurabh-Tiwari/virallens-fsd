@@ -17,7 +17,7 @@ export default function ThemeSwitcher() {
       aria-label={`Switch to ${isDark ? "Warm Gradient Cream" : "Obsidian Dark"}`}
       title={`Theme: ${isDark ? "Obsidian Dark" : "Warm Gradient Cream"}`}
       onClick={toggleTheme}
-      className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+      className="cream-button-glass cream-round-button inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
     >
       <span className="relative flex h-7 w-[3.55rem] items-center rounded-full border border-border bg-background px-1">
         <motion.span

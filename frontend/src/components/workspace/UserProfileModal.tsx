@@ -183,14 +183,14 @@ export default function UserProfileModal({ user, onClose, onSave }: UserProfileM
                     type="button"
                     disabled={busy}
                     onClick={onClose}
-                    className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-medium transition hover:bg-surface-raised disabled:opacity-50"
+                    className="cream-button-glass rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-medium transition hover:bg-surface-raised disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={busy || name.trim().length < 2}
-                    className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-wait disabled:opacity-50"
+                    className="cream-button-primary inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-wait disabled:opacity-50"
                   >
                     {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
                     {busy ? "Saving..." : "Save Profile"}

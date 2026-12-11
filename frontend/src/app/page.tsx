@@ -106,7 +106,7 @@ export default function Home() {
                 Keep the source.
               </span>
             </h1>
-            <p className="mt-6 max-w-lg text-sm leading-7 text-slate-400 sm:text-base">
+            <p className="mt-6 max-w-lg text-sm leading-[1.68] text-slate-400 sm:text-base">
               Explore contracts, reports, and manuals with clear answers connected to the exact evidence behind them.
             </p>
             <div className="mt-8">
@@ -204,11 +204,16 @@ function MagneticCta({ reduceMotion }: { reduceMotion: boolean }) {
     >
       <Link
         href="/workspace"
-        className="group inline-flex items-center gap-3 rounded-xl border border-accent/25 bg-accent px-5 py-3.5 text-sm font-semibold text-white shadow-[0_12px_60px_-28px_rgba(194,89,52,0.45)] transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        className="cream-button-primary group inline-flex items-center gap-3 rounded-xl border border-accent/25 bg-accent px-5 py-3.5 text-sm font-semibold text-white shadow-[0_12px_60px_-28px_rgba(194,89,52,0.45)] transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
       >
-        <span className="icon-frame grid size-7 place-items-center rounded-lg border border-white/20 bg-white/10">
+        <motion.span
+          className="cream-cta-icon icon-frame grid size-9 place-items-center rounded-xl border border-white/20 bg-white/10"
+          animate={reduceMotion ? undefined : { y: [0, -1.5, 0], rotate: [0, 2, 0] }}
+          transition={reduceMotion ? undefined : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+          whileHover={reduceMotion ? undefined : { scale: 1.08, rotate: -4 }}
+        >
           <FileText size={15} aria-hidden="true" />
-        </span>
+        </motion.span>
         Open your workspace
         <ArrowUpRight className="text-cyan-100/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" size={15} aria-hidden="true" />
       </Link>

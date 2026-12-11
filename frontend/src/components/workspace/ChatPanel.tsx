@@ -447,7 +447,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
 
   return (
     <section
-      className="flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/45 backdrop-blur-2xl"
+      className="chat-panel flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/45 backdrop-blur-2xl"
       aria-labelledby="chat-heading"
     >
       <header className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
@@ -475,7 +475,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           type="button"
           disabled={busy || hydrating || creatingSession}
           onClick={startNewChat}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-cyan-100/20 hover:text-white disabled:opacity-40"
+          className="cream-button-glass inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-cyan-100/20 hover:text-white disabled:opacity-40"
         >
           <Plus size={13} aria-hidden="true" />
           New chat
@@ -514,8 +514,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
               key={message.id}
               className={`max-w-[94%] rounded-2xl border px-4 py-3 ${
                 message.role === "user"
-                  ? "ml-auto border-cyan-100/10 bg-cyan-100/[0.05]"
-                  : "mr-auto border-white/[0.07] bg-white/[0.025]"
+                  ? "chat-user-bubble ml-auto border-cyan-100/10 bg-cyan-100/[0.05]"
+                  : "chat-assistant-bubble mr-auto border-white/[0.07] bg-white/[0.025]"
               }`}
             >
               <div className="flex items-center justify-between gap-4">
@@ -617,7 +617,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
                         onFocus={() => setHoveredCitationChunkId(citation.chunkId)}
                         onBlur={() => setHoveredCitationChunkId(null)}
                         title={`${citation.filename} · page ${citation.pageNumber}\n${citation.quote}`}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition ${
+                        className={`citation-pill inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition ${
                           hoveredCitationChunkId === citation.chunkId
                             ? "border-cyan-100/45 bg-cyan-100/[0.14] text-cyan-50"
                             : "border-cyan-100/15 bg-cyan-100/[0.045] text-cyan-100 hover:border-cyan-100/35 hover:bg-cyan-100/[0.09]"
@@ -642,7 +642,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
       )}
 
       <form className="border-t border-white/[0.07] p-3 sm:p-4" onSubmit={(event) => void submit(event)}>
-        <div className="flex items-end gap-2 rounded-2xl border border-white/[0.09] bg-black/20 p-2 focus-within:border-cyan-100/25">
+        <div className="cream-composer flex items-end gap-2 rounded-2xl border border-white/[0.09] bg-black/20 p-2 focus-within:border-cyan-100/25">
           <textarea
             ref={questionInput}
             aria-label="Ask a question about your documents"
@@ -663,7 +663,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
             type="submit"
             aria-label="Send question"
             disabled={busy || hydrating || creatingSession || input.trim().length === 0}
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-cyan-200 text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="cream-button-primary grid size-9 shrink-0 place-items-center rounded-xl bg-cyan-200 text-slate-950 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? (
               <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -950,7 +950,7 @@ function renderCitationAwareContent(
               onFocus={() => onHoverCitation(citation.chunkId)}
               onBlur={() => onHoverCitation(null)}
               title={`${citation.filename} · page ${citation.pageNumber}\n${citation.quote}`}
-              className={`mx-0.5 inline-flex rounded-md border px-1.5 py-0.5 align-middle text-[9px] font-semibold leading-none transition ${
+              className={`citation-pill mx-0.5 inline-flex rounded-md border px-1.5 py-0.5 align-middle text-[9px] font-semibold leading-none transition ${
                 highlighted
                   ? "border-cyan-100/45 bg-cyan-100/[0.14] text-cyan-50"
                   : "border-cyan-100/20 bg-cyan-100/[0.06] text-cyan-100 hover:border-cyan-100/40 hover:bg-cyan-100/[0.12]"

@@ -28,7 +28,7 @@ export default function StructuredBriefView({
       initial={reduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 190, damping: 24 }}
-      className="overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/40 backdrop-blur-2xl"
+      className="structured-brief overflow-hidden rounded-3xl border border-white/[0.09] bg-slate-950/40 backdrop-blur-2xl"
       aria-labelledby="brief-heading"
     >
       <header className="flex flex-col justify-between gap-4 border-b border-white/[0.07] p-5 sm:flex-row sm:items-center sm:px-6">
@@ -80,7 +80,7 @@ export default function StructuredBriefView({
           <button
             type="button"
             onClick={onInspect}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/25 hover:bg-cyan-100/[0.05]"
+            className="cream-button-glass inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/25 hover:bg-cyan-100/[0.05]"
           >
             <BookOpen size={13} aria-hidden="true" />
             Inspect document
@@ -157,7 +157,7 @@ export default function StructuredBriefView({
                 <div className="mt-3 flex flex-col gap-2">
                   {brief.suggestedQuestions.slice(0, 3).map((question) => (
                     <button
-                      className="group flex items-start gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-left text-xs leading-5 text-slate-300 transition hover:border-cyan-100/20 hover:bg-cyan-100/[0.035] hover:text-cyan-50"
+                      className="cream-button-glass group flex items-start gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3 text-left text-xs leading-5 text-slate-300 transition hover:border-cyan-100/20 hover:bg-cyan-100/[0.035] hover:text-cyan-50"
                       key={question}
                       onClick={() => onAsk(question)}
                       type="button"
