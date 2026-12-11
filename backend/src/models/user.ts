@@ -4,6 +4,10 @@ export interface UserRecord {
   email: string;
   name: string;
   passwordHash: string;
+  role?: string;
+  organization?: string;
+  bio?: string;
+  preferredTheme?: "cream" | "dark";
   createdAt: Date;
 }
 
@@ -20,6 +24,10 @@ const userSchema = new Schema<UserRecord>({
   },
   name: { type: String, required: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
+  role: { type: String, default: "Product Builder", trim: true },
+  organization: { type: String, default: "", trim: true },
+  bio: { type: String, default: "", trim: true, maxlength: 240 },
+  preferredTheme: { type: String, enum: ["cream", "dark"], default: "cream" },
   createdAt: { type: Date, default: Date.now, immutable: true },
 });
 

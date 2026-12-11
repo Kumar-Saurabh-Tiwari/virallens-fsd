@@ -27,6 +27,37 @@ const loginSchema = z
   })
   .strict();
 
+const profileSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100).optional(),
+    role: z.string().trim().min(1).max(80).optional(),
+    organization: z.string().trim().max(120).optional(),
+    bio: z.string().trim().max(240).optional(),
+    preferredTheme: z.enum(["cream", "dark"]).optional(),
+  })
+  .strict()
+  .refine((profile) => Object.keys(profile).length > 0);
+
+function toSanitizedUser(user: {
+  _id: Types.ObjectId;
+  email: string;
+  name: string;
+  role?: string;
+  organization?: string;
+  bio?: string;
+  preferredTheme?: "cream" | "dark";
+}) {
+  return {
+    id: user._id.toHexString(),
+    email: user.email,
+    name: user.name,
+    role: user.role ?? "Product Builder",
+    organization: user.organization ?? "",
+    bio: user.bio ?? "",
+    preferredTheme: user.preferredTheme ?? "cream",
+  };
+}
+
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (secret === undefined || Buffer.byteLength(secret, "utf8") < 32) {
@@ -137,9 +168,7 @@ router.post("/register", requireTrustedOrigin, async (request: Request, response
     const passwordHash = await bcrypt.hash(result.data.password, bcryptSaltRounds);
     const user = await User.create({ email, name: result.data.name, passwordHash });
     setAuthCookie(response, user._id);
-    response.status(201).json({
-      user: { id: user._id.toHexString(), email: user.email, name: user.name },
-    });
+    response.status(201).json({ user: toSanitizedUser(user) });
   } catch (error: unknown) {
     if (isDuplicateKeyError(error)) {
       response.status(409).json({ error: "An account with this email already exists." });
@@ -165,9 +194,7 @@ router.post("/login", requireTrustedOrigin, async (request: Request, response: R
   }
 
   setAuthCookie(response, user._id);
-  response.status(200).json({
-    user: { id: user._id.toHexString(), email: user.email, name: user.name },
-  });
+  response.status(200).json({ user: toSanitizedUser(user) });
 });
 
 router.post("/logout", requireTrustedOrigin, (_request: Request, response: Response) => {
@@ -181,16 +208,44 @@ router.get("/me", requireAuth, async (request: Request, response: Response) => {
     return;
   }
 
-  const user = await User.findById(request.userId).select("email name");
+  const user = await User.findById(request.userId).select(
+    "email name role organization bio preferredTheme",
+  );
   if (user === null) {
     response.clearCookie(cookieName, getCookieOptions());
     response.status(401).json({ error: "Authentication required." });
     return;
   }
 
-  response.status(200).json({
-    user: { id: user._id.toHexString(), email: user.email, name: user.name },
-  });
+  response.status(200).json({ user: toSanitizedUser(user) });
+});
+
+router.patch("/profile", requireTrustedOrigin, requireAuth, async (request: Request, response: Response) => {
+  if (request.userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  const body: unknown = request.body;
+  const result = profileSchema.safeParse(body);
+  if (!result.success) {
+    response.status(400).json({ error: "Invalid profile details.", issues: result.error.issues });
+    return;
+  }
+
+  const user = await User.findByIdAndUpdate(
+    request.userId,
+    { $set: result.data },
+    { new: true, runValidators: true },
+  ).select("email name role organization bio preferredTheme");
+
+  if (user === null) {
+    response.clearCookie(cookieName, getCookieOptions());
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  response.status(200).json({ user: toSanitizedUser(user) });
 });
 
 router.use((error: unknown, _request: Request, response: Response, next: NextFunction) => {

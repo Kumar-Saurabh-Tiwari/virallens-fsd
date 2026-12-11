@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/services/ingestion/ai.test.ts src/services/ingestion/fileStorage.test.ts src/services/ingestion/chunking.test.ts src/services/ingestion/parsing.test.ts src/services/rag/rag.test.ts src/services/versionComparison.test.ts src/routes/documents.test.ts",
+    "test": "tsx --test src/services/ingestion/ai.test.ts src/services/ingestion/fileStorage.test.ts src/services/ingestion/chunking.test.ts src/services/ingestion/parsing.test.ts src/services/rag/rag.test.ts src/services/versionComparison.test.ts src/services/refinedPdf.test.ts src/routes/documents.test.ts",
     "setup:indexes": "tsx src/scripts/setupIndexes.ts",
     "setup:replica-set": "tsx src/scripts/setupReplicaSet.ts"
   },
@@ -27,6 +27,7 @@
     "mongoose": "^9.13.4",
     "multer": "^2.0.2",
     "pdfjs-dist": "^6.5.438",
+    "pdfkit": "^0.21.0",
     "pino": "^9.14.0",
     "zod": "^4.1.12"
   },
@@ -37,6 +38,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.0.0",
     "@types/node": "^24.10.0",
+    "@types/pdfkit": "^0.17.7",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }

@@ -8,6 +8,7 @@ import { logger } from "../logger.js";
 import { Document, type DocumentBrief, type DocumentStatus } from "../models/document.js";
 import { DocumentChunk } from "../models/documentChunk.js";
 import { DocumentGroup, normalizeCanonicalKey } from "../models/documentGroup.js";
+import { createRefinedDocumentPdf } from "../services/refinedPdf.js";
 import { requireAuth } from "./auth.js";
 import {
   generateVersionDeltaSummary,
@@ -555,6 +556,54 @@ router.get("/:id/sections", requireAuth, async (request, response) => {
       ...(chunk.tableIndex === undefined ? {} : { tableIndex: chunk.tableIndex }),
     })),
   });
+});
+
+router.get("/:id/export-pdf", requireAuth, async (request, response, next) => {
+  const userId = request.userId;
+  const documentId = parseObjectId(getSingleParam(request.params.id));
+  if (userId === undefined) {
+    response.status(401).json({ error: "Authentication required." });
+    return;
+  }
+  if (documentId === undefined) {
+    response.status(400).json({ error: "Invalid document ID." });
+    return;
+  }
+
+  const document = await Document.findOne({ _id: documentId, userId })
+    .select(
+      "_id originalFilename versionNumber isActiveVersion brief securityFlags pageCount createdAt status",
+    )
+    .lean();
+  if (document === null) {
+    response.status(404).json({ error: "Document not found." });
+    return;
+  }
+  if (document.status !== "ready") {
+    response.status(409).json({ error: "Document export is available after processing is complete." });
+    return;
+  }
+
+  const chunks = await DocumentChunk.find({ documentId, userId })
+    .select("chunkIndex pageNumber content contentType sectionHeading")
+    .sort({ chunkIndex: 1 })
+    .lean();
+  const pdf = createRefinedDocumentPdf(document, chunks);
+  pdf.once("error", next);
+
+  const baseFilename = basename(document.originalFilename).replace(/\.[^.]+$/, "");
+  const safeFilename = baseFilename
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80) || "document";
+  response.setHeader("Content-Type", "application/pdf");
+  response.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${safeFilename}_v${document.versionNumber}_Refined.pdf"`,
+  );
+  pdf.pipe(response);
+  pdf.end();
 });
 
 router.get("/:id/status", requireAuth, async (request, response) => {
