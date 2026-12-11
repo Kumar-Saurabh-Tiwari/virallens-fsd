@@ -9,6 +9,7 @@ import { Document, type DocumentBrief, type DocumentStatus } from "../models/doc
 import { DocumentChunk } from "../models/documentChunk.js";
 import { DocumentGroup, normalizeCanonicalKey } from "../models/documentGroup.js";
 import { createRefinedDocumentPdf } from "../services/refinedPdf.js";
+import { withOptionalTransaction } from "../utils/withOptionalTransaction.js";
 import { requireAuth } from "./auth.js";
 import {
   generateVersionDeltaSummary,
@@ -75,6 +76,7 @@ interface DocumentListProjection {
   securityFlags: string[];
   tableCount: number;
   chunkCount: number;
+  totalChunkCount: number;
 }
 
 interface DocumentVersionMetadata {
@@ -196,6 +198,26 @@ router.get("/", requireAuth, async (request, response) => {
       },
     },
     {
+      $lookup: {
+        from: DocumentChunk.collection.name,
+        let: { groupId: "$groupId", ownerId: "$userId" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ["$groupId", "$$groupId"] },
+                  { $eq: ["$userId", "$$ownerId"] },
+                ],
+              },
+            },
+          },
+          { $count: "count" },
+        ],
+        as: "allVersionChunkStats",
+      },
+    },
+    {
       $project: {
         _id: 0,
         documentId: { $toString: "$_id" },
@@ -212,6 +234,9 @@ router.get("/", requireAuth, async (request, response) => {
         legacySuggestedQuestions: { $ifNull: ["$suggestedQuestions", []] },
         securityFlags: { $ifNull: ["$securityFlags", []] },
         chunkCount: { $ifNull: [{ $arrayElemAt: ["$chunkStats.chunkCount", 0] }, 0] },
+        totalChunkCount: {
+          $ifNull: [{ $arrayElemAt: ["$allVersionChunkStats.count", 0] }, 0],
+        },
         tableCount: {
           $size: {
             $setDifference: [
@@ -638,50 +663,54 @@ router.delete("/groups/:groupId", requireAuth, async (request, response) => {
     return;
   }
 
-  const session = await mongoose.startSession();
-  let deletedDocuments: DeletedDocumentSummary[] = [];
-  let purgedChunksCount = 0;
-  let groupFound = false;
-  try {
-    await session.withTransaction(async () => {
-      deletedDocuments = [];
-      purgedChunksCount = 0;
-      groupFound = false;
-      const group = await DocumentGroup.findOne({ _id: groupId, userId }).session(session);
-      if (group === null) {
-        return;
-      }
-      groupFound = true;
+  const deletion = await withOptionalTransaction(async (session) => {
+    const groupQuery = DocumentGroup.findOne({ _id: groupId, userId });
+    if (session !== undefined) {
+      groupQuery.session(session);
+    }
+    const group = await groupQuery;
+    if (group === null) {
+      return undefined;
+    }
 
-      const documents = await Document.find({ groupId, userId }).select("_id storagePath").session(session);
-      deletedDocuments = documents.map((document) => ({
-        id: document._id,
-        storagePath: document.storagePath,
-      }));
-      const deletion = await DocumentChunk.deleteMany({ groupId, userId }, { session });
-      purgedChunksCount = deletion.deletedCount;
-      await Document.deleteMany({ groupId, userId }, { session });
-      await DocumentGroup.deleteOne({ _id: groupId, userId }, { session });
-    });
-  } finally {
-    await session.endSession();
-  }
+    const documentsQuery = Document.find({ groupId, userId }).select("_id storagePath");
+    if (session !== undefined) {
+      documentsQuery.session(session);
+    }
+    const documents = await documentsQuery;
+    const docIds = documents.map((document) => document._id);
+    const sessionOptions = session === undefined ? {} : { session };
+    const purgedChunksCount = await DocumentChunk.countDocuments({
+      documentId: { $in: docIds },
+      userId,
+    }).session(session ?? null);
+    await DocumentChunk.deleteMany(
+      { documentId: { $in: docIds }, userId },
+      sessionOptions,
+    );
+    await Document.deleteMany({ _id: { $in: docIds }, userId }, sessionOptions);
+    await DocumentGroup.deleteOne({ _id: groupId, userId }, sessionOptions);
+    return { documents, docIds, purgedChunksCount };
+  });
 
-  if (!groupFound) {
+  if (deletion === undefined) {
     response.status(404).json({ error: "Document group not found." });
     return;
   }
 
-  const remainingChunks = await DocumentChunk.countDocuments({ groupId, userId });
+  const remainingChunks = await DocumentChunk.countDocuments({
+    documentId: { $in: deletion.docIds },
+  });
   if (remainingChunks !== 0) {
     throw new Error(`Group hard-delete verification failed: ${remainingChunks} chunks remain.`);
   }
-  await removeDeletedFiles(deletedDocuments);
+  const filesRemoved = await removeDeletedFiles(deletion.documents);
   response.status(200).json({
-    deletedDocumentIds: deletedDocuments.map((document) => document.id.toHexString()),
-    purgedChunksCount,
+    success: true,
+    deletedDocumentIds: deletion.docIds.map((id) => id.toHexString()),
+    purgedChunksCount: deletion.purgedChunksCount,
     remainingChunks,
-    fileRemoved: true,
+    filesRemoved,
   });
 });
 
@@ -697,55 +726,81 @@ router.delete("/:id", requireAuth, async (request, response) => {
     return;
   }
 
-  const session = await mongoose.startSession();
-  let deleted: DeletedDocumentSummary | undefined;
-  let purgedChunksCount = 0;
-  try {
-    await session.withTransaction(async () => {
-      deleted = undefined;
-      purgedChunksCount = 0;
-      const document = await Document.findOne({ _id: documentId, userId }).session(session);
-      if (document === null) {
-        return;
-      }
-      const deletion = await DocumentChunk.deleteMany({ documentId, userId }, { session });
-      purgedChunksCount = deletion.deletedCount;
-      await Document.updateOne(
-        {
-          groupId: document.groupId,
-          userId,
-          isActiveVersion: true,
-          _id: { $ne: document._id },
-        },
-        { $set: { versionDeltaSummary: "" } },
-        { session },
-      );
-      await Document.deleteOne({ _id: documentId, userId }, { session });
-      const otherDocuments = await Document.exists({ groupId: document.groupId, userId }).session(session);
-      if (otherDocuments === null) {
-        await DocumentGroup.deleteOne({ _id: document.groupId, userId }, { session });
-      }
-      deleted = { id: document._id, storagePath: document.storagePath };
-    });
-  } finally {
-    await session.endSession();
-  }
+  const deletion = await withOptionalTransaction(async (session) => {
+    const documentQuery = Document.findOne({ _id: documentId, userId });
+    if (session !== undefined) {
+      documentQuery.session(session);
+    }
+    const document = await documentQuery;
+    if (document === null) {
+      return undefined;
+    }
 
-  if (deleted === undefined) {
+    const sessionOptions = session === undefined ? {} : { session };
+    const purgedChunksCount = await DocumentChunk.countDocuments({ documentId, userId })
+      .session(session ?? null);
+    await DocumentChunk.deleteMany({ documentId, userId }, sessionOptions);
+    await Document.deleteMany({ _id: { $in: [document._id] }, userId }, sessionOptions);
+
+    const remainingDocumentsQuery = Document.find({ groupId: document.groupId, userId })
+      .sort({ versionNumber: -1, createdAt: -1 });
+    if (session !== undefined) {
+      remainingDocumentsQuery.session(session);
+    }
+    const remainingDocuments = await remainingDocumentsQuery;
+    if (remainingDocuments.length === 0) {
+      await DocumentGroup.deleteOne({ _id: document.groupId, userId }, sessionOptions);
+    } else if (document.isActiveVersion) {
+      const promotedDocument = remainingDocuments[0];
+      if (promotedDocument === undefined) {
+        throw new Error("Unable to select a remaining document version.");
+      }
+      await Document.updateMany(
+        { groupId: document.groupId, userId },
+        { $set: { isActiveVersion: false } },
+        sessionOptions,
+      );
+      await DocumentChunk.updateMany(
+        { groupId: document.groupId, userId },
+        { $set: { isActiveVersion: false } },
+        sessionOptions,
+      );
+      await Document.updateOne(
+        { _id: promotedDocument._id, userId },
+        { $set: { isActiveVersion: true, versionDeltaSummary: "" } },
+        sessionOptions,
+      );
+      await DocumentChunk.updateMany(
+        { documentId: promotedDocument._id, userId },
+        { $set: { isActiveVersion: true } },
+        sessionOptions,
+      );
+    }
+
+    return {
+      document: { id: document._id, storagePath: document.storagePath },
+      purgedChunksCount,
+    };
+  });
+
+  if (deletion === undefined) {
     response.status(404).json({ error: "Document not found." });
     return;
   }
 
-  const remainingChunks = await DocumentChunk.countDocuments({ documentId, userId });
+  const remainingChunks = await DocumentChunk.countDocuments({
+    documentId: { $in: [deletion.document.id] },
+  });
   if (remainingChunks !== 0) {
     throw new Error(`Document hard-delete verification failed: ${remainingChunks} chunks remain.`);
   }
-  await removeDeletedFiles([deleted]);
+  const filesRemoved = await removeDeletedFiles([deletion.document]);
   response.status(200).json({
-    deletedDocumentId: deleted.id.toHexString(),
-    purgedChunksCount,
+    success: true,
+    deletedDocumentIds: [deletion.document.id.toHexString()],
+    purgedChunksCount: deletion.purgedChunksCount,
     remainingChunks,
-    fileRemoved: true,
+    filesRemoved,
   });
 });
 
@@ -912,10 +967,15 @@ async function cleanupFailedUpload(storagePath: string): Promise<void> {
   }
 }
 
-async function removeDeletedFiles(documents: readonly RemovedFile[]): Promise<void> {
-  for (const document of documents) {
-    await removeStoredFile(document.storagePath);
+async function removeDeletedFiles(documents: readonly RemovedFile[]): Promise<number> {
+  let filesRemoved = 0;
+  const storagePaths = new Set(documents.map((document) => document.storagePath));
+  for (const storagePath of storagePaths) {
+    if (await removeStoredFile(storagePath)) {
+      filesRemoved += 1;
+    }
   }
+  return filesRemoved;
 }
 
 export default router;

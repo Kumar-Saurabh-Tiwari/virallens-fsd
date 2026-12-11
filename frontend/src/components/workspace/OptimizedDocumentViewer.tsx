@@ -7,6 +7,7 @@ import {
   BookOpen,
   LoaderCircle,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
 import type {
@@ -27,6 +28,7 @@ interface OptimizedDocumentViewerProps {
   citation?: ChatCitation;
   openDiffOnLoad?: boolean;
   onClose: () => void;
+  onDelete: () => void;
 }
 
 interface ReaderResult {
@@ -41,6 +43,7 @@ export default function OptimizedDocumentViewer({
   citation,
   openDiffOnLoad = false,
   onClose,
+  onDelete,
 }: OptimizedDocumentViewerProps) {
   const [selectedVersionId, setSelectedVersionId] = useState(document.documentId);
   const [readerResult, setReaderResult] = useState<ReaderResult>({
@@ -228,14 +231,25 @@ export default function OptimizedDocumentViewer({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Close document viewer"
-                onClick={onClose}
-                className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/[0.08] text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={`Delete ${document.filename} and all ${document.versionCount} versions`}
+                  title="Delete document and all versions"
+                  onClick={onDelete}
+                  className="document-delete-button grid size-9 place-items-center rounded-xl border transition"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close document viewer"
+                  onClick={onClose}
+                  className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/[0.08] text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-6">
               <div className="flex flex-wrap items-center gap-2">

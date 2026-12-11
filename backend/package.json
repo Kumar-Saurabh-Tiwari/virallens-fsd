@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/services/ingestion/ai.test.ts src/services/ingestion/fileStorage.test.ts src/services/ingestion/chunking.test.ts src/services/ingestion/parsing.test.ts src/services/rag/rag.test.ts src/services/versionComparison.test.ts src/services/refinedPdf.test.ts src/routes/documents.test.ts",
+    "test": "tsx --test src/services/ingestion/ai.test.ts src/services/ingestion/fileStorage.test.ts src/services/ingestion/chunking.test.ts src/services/ingestion/parsing.test.ts src/services/rag/rag.test.ts src/services/versionComparison.test.ts src/services/refinedPdf.test.ts src/routes/documents.test.ts src/utils/withOptionalTransaction.test.ts",
     "setup:indexes": "tsx src/scripts/setupIndexes.ts",
     "setup:replica-set": "tsx src/scripts/setupReplicaSet.ts"
   },

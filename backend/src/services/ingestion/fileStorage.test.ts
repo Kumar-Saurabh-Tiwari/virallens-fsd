@@ -30,3 +30,9 @@ test("rejects paths that escape the storage root", () => {
   assert.throws(() => getStoredFilePath("../../../package.json"), /escapes the document storage root/);
   assert.throws(() => getStoredFilePath(resolve("outside", "file.txt")), /must be relative/);
 });
+
+test("treats a file that is already absent as a successful cleanup", async () => {
+  const userId = new Types.ObjectId();
+  const documentId = new Types.ObjectId();
+  assert.equal(await removeStoredFile(`${userId.toHexString()}/${documentId.toHexString()}/missing.txt`), false);
+});

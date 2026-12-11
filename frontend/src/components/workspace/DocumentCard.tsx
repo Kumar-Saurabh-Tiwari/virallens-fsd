@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, BookOpen, CheckCircle2, FileText, LoaderCircle, MoreHorizontal } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, FileText, LoaderCircle, MoreHorizontal, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WorkspaceDocument } from "./types";
 import DownloadRefinedPdfButton from "./DownloadRefinedPdfButton";
@@ -16,6 +16,7 @@ interface DocumentCardProps {
   layoutPrefix?: string;
   onSelect?: (documentId: string) => void;
   onToggleSelection?: (documentId: string) => void;
+  onDelete?: (document: WorkspaceDocument) => void;
   collapsed?: boolean;
 }
 
@@ -27,33 +28,47 @@ export default function DocumentCard({
   layoutPrefix = "document-card",
   onSelect,
   onToggleSelection,
+  onDelete,
   collapsed = false,
 }: DocumentCardProps) {
   const reduceMotion = useReducedMotion();
   if (collapsed) {
     return (
-      <motion.button
+      <motion.div
         layout
         layoutId={`${layoutPrefix}-${document.documentId}`}
-        type="button"
-        title={`${document.filename}${document.versionCount > 1 ? ` · v${document.versionNumber}` : ""}`}
-        aria-label={`Open ${document.filename}`}
-        aria-current={active ? "page" : undefined}
-        onClick={() => onSelect?.(document.documentId)}
-        className={`relative mx-auto grid size-11 place-items-center rounded-xl border transition ${
-          active
-            ? "border-cyan-200/40 bg-cyan-100/10 text-cyan-100"
-            : "border-transparent text-slate-400 hover:border-white/10 hover:bg-white/[0.05] hover:text-white"
-        }`}
+        className="group relative mx-auto size-11"
       >
-        <FileText size={17} aria-hidden="true" />
-        {document.versionCount > 1 && (
-          <span className="absolute -right-1 -top-1 rounded-full border border-slate-950 bg-violet-300 px-1 text-[9px] font-bold leading-4 text-slate-950">
-            v{document.versionNumber}
-          </span>
-        )}
-        {selected && <span className="absolute bottom-1 right-1 size-1.5 rounded-full bg-cyan-200" />}
-      </motion.button>
+        <button
+          type="button"
+          title={`${document.filename}${document.versionCount > 1 ? ` · v${document.versionNumber}` : ""}`}
+          aria-label={`Open ${document.filename}`}
+          aria-current={active ? "page" : undefined}
+          onClick={() => onSelect?.(document.documentId)}
+          className={`grid size-11 place-items-center rounded-xl border transition ${
+            active
+              ? "border-cyan-200/40 bg-cyan-100/10 text-cyan-100"
+              : "border-transparent text-slate-400 hover:border-white/10 hover:bg-white/[0.05] hover:text-white"
+          }`}
+        >
+          <FileText size={17} aria-hidden="true" />
+          {document.versionCount > 1 && (
+            <span className="absolute -right-1 -top-1 rounded-full border border-slate-950 bg-violet-300 px-1 text-[9px] font-bold leading-4 text-slate-950">
+              v{document.versionNumber}
+            </span>
+          )}
+          {selected && <span className="absolute bottom-1 right-1 size-1.5 rounded-full bg-cyan-200" />}
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete ${document.filename} and all ${document.versionCount} versions`}
+          title="Delete document and all versions"
+          onClick={() => onDelete?.(document)}
+          className="document-delete-button absolute -right-2 -top-2 z-10 grid size-7 place-items-center rounded-lg border opacity-100 transition focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
+        >
+          <Trash2 size={13} aria-hidden="true" />
+        </button>
+      </motion.div>
     );
   }
 
@@ -114,6 +129,15 @@ export default function DocumentCard({
             v{document.versionNumber}
           </span>
         )}
+        <button
+          type="button"
+          aria-label={`Delete ${document.filename} and all ${document.versionCount} versions`}
+          title="Delete document and all versions"
+          onClick={() => onDelete?.(document)}
+          className="document-delete-button ml-auto grid size-8 shrink-0 place-items-center rounded-lg border opacity-100 transition focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
       </div>
 
       <p className="mt-3 line-clamp-2 text-xs leading-5 text-slate-400">

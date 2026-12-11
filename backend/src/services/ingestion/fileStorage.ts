@@ -45,13 +45,14 @@ export function getStoredFilePath(storagePath: string): string {
   return absolutePath;
 }
 
-export async function removeStoredFile(storagePath: string): Promise<void> {
+export async function removeStoredFile(storagePath: string): Promise<boolean> {
   const absolutePath = getStoredFilePath(storagePath);
   try {
     await unlink(absolutePath);
+    return true;
   } catch (error: unknown) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
-      return;
+      return false;
     }
     throw error;
   }

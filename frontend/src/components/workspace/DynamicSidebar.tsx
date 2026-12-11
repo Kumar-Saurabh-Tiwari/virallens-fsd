@@ -34,6 +34,7 @@ interface DynamicSidebarProps {
   onMobileClose: () => void;
   onSelectDocument: (documentId: string) => void;
   onToggleSelection: (documentId: string) => void;
+  onDeleteDocument: (document: WorkspaceDocument) => void;
   onUploadClick: () => void;
   onDropFile: (file: File) => void;
   onOpenProfile: () => void;
@@ -51,6 +52,7 @@ export default function DynamicSidebar({
   onMobileClose,
   onSelectDocument,
   onToggleSelection,
+  onDeleteDocument,
   onUploadClick,
   onDropFile,
   onOpenProfile,
@@ -95,6 +97,7 @@ export default function DynamicSidebar({
         onMobileClose();
       }}
       onToggleSelection={onToggleSelection}
+      onDeleteDocument={onDeleteDocument}
       onUploadClick={onUploadClick}
       onDropFile={onDropFile}
       onOpenProfile={onOpenProfile}
@@ -203,6 +206,10 @@ export default function DynamicSidebar({
                   onMobileClose();
                 }}
                 onToggleSelection={onToggleSelection}
+                onDeleteDocument={(document) => {
+                  onMobileClose();
+                  onDeleteDocument(document);
+                }}
                 onUploadClick={() => {
                   onMobileClose();
                   onUploadClick();
@@ -249,6 +256,7 @@ function SidebarPanel({
   onToggleCollapsed,
   onSelectDocument,
   onToggleSelection,
+  onDeleteDocument,
   onUploadClick,
   onDropFile,
   onOpenProfile,
@@ -265,6 +273,7 @@ function SidebarPanel({
   onToggleCollapsed: () => void;
   onSelectDocument: (documentId: string) => void;
   onToggleSelection: (documentId: string) => void;
+  onDeleteDocument: (document: WorkspaceDocument) => void;
   onUploadClick: () => void;
   onDropFile: (file: File) => void;
   onOpenProfile: () => void;
@@ -364,6 +373,7 @@ function SidebarPanel({
               collapsed
               layoutPrefix={layoutPrefix}
               onSelect={onSelectDocument}
+              onDelete={onDeleteDocument}
             />
           )}
           {libraryDocuments.map((document) => (
@@ -375,6 +385,7 @@ function SidebarPanel({
               collapsed
               layoutPrefix={layoutPrefix}
               onSelect={onSelectDocument}
+              onDelete={onDeleteDocument}
             />
           ))}
           {documents.length === 0 && (
@@ -487,6 +498,7 @@ function SidebarPanel({
               layoutPrefix={layoutPrefix}
               onSelect={onSelectDocument}
               onToggleSelection={onToggleSelection}
+              onDelete={onDeleteDocument}
             />
           </motion.section>
         )}
@@ -574,6 +586,7 @@ function SidebarPanel({
               layoutPrefix={layoutPrefix}
               onSelect={onSelectDocument}
               onToggleSelection={onToggleSelection}
+              onDelete={onDeleteDocument}
             />
           ))}
           {matches.length === 0 && (

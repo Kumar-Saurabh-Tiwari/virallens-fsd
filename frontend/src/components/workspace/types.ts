@@ -51,6 +51,7 @@ export interface WorkspaceDocument {
   pageCount: number;
   tableCount: number;
   chunkCount: number;
+  totalChunkCount?: number;
 }
 
 export interface ChatCitation {

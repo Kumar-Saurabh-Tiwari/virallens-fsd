@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { BookOpen, CheckCircle2, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, CheckCircle2, FileText, ShieldAlert, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { WorkspaceDocument } from "./types";
 import DownloadRefinedPdfButton from "./DownloadRefinedPdfButton";
 import InfoPopover from "./InfoPopover";
@@ -10,12 +10,14 @@ interface StructuredBriefViewProps {
   document: WorkspaceDocument;
   onAsk: (question: string) => void;
   onInspect: () => void;
+  onDelete: () => void;
 }
 
 export default function StructuredBriefView({
   document,
   onAsk,
   onInspect,
+  onDelete,
 }: StructuredBriefViewProps) {
   const reduceMotion = useReducedMotion();
   const brief = document.brief;
@@ -77,6 +79,16 @@ export default function StructuredBriefView({
             versionNumber={document.versionNumber}
           />
         )}
+        <button
+          type="button"
+          aria-label={`Delete ${document.filename} and all ${document.versionCount} versions`}
+          title="Delete document and all versions"
+          onClick={onDelete}
+          className="document-delete-button inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition"
+        >
+          <Trash2 size={13} aria-hidden="true" />
+          <span className="hidden sm:inline">Delete</span>
+        </button>
           <button
             type="button"
             onClick={onInspect}

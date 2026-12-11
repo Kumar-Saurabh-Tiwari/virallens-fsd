@@ -36,6 +36,7 @@ interface ChatMessage {
 interface ChatPanelProps {
   documentIds: string[];
   availableDocumentIds: string[];
+  deletedDocumentIds: string[];
   documentsLoaded: boolean;
   onOpenCitation: (citation: ChatCitation) => void;
   onInspectTrace: (trace: RetrievalUnderstanding) => void;
@@ -51,6 +52,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
   {
     documentIds,
     availableDocumentIds,
+    deletedDocumentIds,
     documentsLoaded,
     onOpenCitation,
     onInspectTrace,
@@ -156,21 +158,27 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
   }, [onPipelineActivityChange, syncSessionUrl]);
 
   const availableDocumentIdsKey = availableDocumentIds.join("|");
+  const deletedDocumentIdsKey = deletedDocumentIds.join("|");
   useEffect(() => {
     if (!documentsLoaded) {
       return;
     }
     const availableIds = new Set(availableDocumentIdsKey.split("|").filter(Boolean));
+    const deletedIds = new Set(deletedDocumentIdsKey.split("|").filter(Boolean));
     setMessages((current) =>
       current.map((message) => ({
         ...message,
-        citations: message.citations.map((citation) => ({
-          ...citation,
-          sourceUnavailable: !citation.sourceDeleted && !availableIds.has(citation.documentId),
-        })),
+        citations: message.citations.map((citation) => {
+          const sourceDeleted = citation.sourceDeleted || deletedIds.has(citation.documentId);
+          return {
+            ...citation,
+            sourceDeleted,
+            sourceUnavailable: !sourceDeleted && !availableIds.has(citation.documentId),
+          };
+        }),
       })),
     );
-  }, [availableDocumentIdsKey, documentsLoaded]);
+  }, [availableDocumentIdsKey, deletedDocumentIdsKey, documentsLoaded]);
 
   const startNewChat = useCallback(() => {
     if (creatingSessionRef.current) {
@@ -427,7 +435,8 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
   }
 
   function openCitation(citation: ChatCitation): void {
-    if (citation.sourceDeleted || !documentsLoaded) {
+    const deletedIds = new Set(deletedDocumentIdsKey.split("|").filter(Boolean));
+    if (citation.sourceDeleted || deletedIds.has(citation.documentId) || !documentsLoaded) {
       return;
     }
     const availableIds = new Set(availableDocumentIdsKey.split("|").filter(Boolean));
@@ -602,7 +611,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
                         className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-slate-500"
                       >
                         [{citation.number}] {citation.sourceDeleted
-                          ? "Source deleted"
+                          ? `${citation.filename} (Deleted)`
                           : documentsLoaded
                             ? "Source unavailable"
                             : "Checking source"}
@@ -933,7 +942,7 @@ function renderCitationAwareContent(
               onMouseLeave={() => onHoverCitation(null)}
               title={
                 citation.sourceDeleted
-                  ? "This source document was deleted."
+                  ? `${citation.filename} was deleted.`
                   : "This source is not available in the active workspace."
               }
               className="mx-0.5 inline-flex rounded-md border border-white/[0.08] px-1.5 py-0.5 align-middle text-[9px] font-semibold leading-none text-slate-500"

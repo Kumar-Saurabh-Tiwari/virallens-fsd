@@ -26,6 +26,7 @@ import StructuredBriefView from "../../components/workspace/StructuredBriefView"
 import UploadScanProgress, { type UploadProgressActivity } from "../../components/workspace/UploadScanProgress";
 import UserProfileButton from "../../components/workspace/UserProfileButton";
 import UserProfileModal from "../../components/workspace/UserProfileModal";
+import DeleteDocumentModal from "../../components/workspace/DeleteDocumentModal";
 import InfoPopover from "../../components/workspace/InfoPopover";
 import { downloadRefinedPdf } from "../../components/workspace/refinedPdf";
 import { estimateUploadSeconds, getProgressRange } from "../../components/workspace/uploadProgress";
@@ -48,6 +49,14 @@ import type {
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
 type AuthMode = "login" | "register";
+
+interface DeleteReceipt {
+  success: true;
+  deletedDocumentIds: string[];
+  purgedChunksCount: number;
+  remainingChunks: number;
+  filesRemoved: number;
+}
 
 export default function WorkspacePage() {
   const { theme, toggleTheme, setTheme } = useTheme();
@@ -77,6 +86,9 @@ export default function WorkspacePage() {
     citation?: ChatCitation;
     openDiff?: boolean;
   } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceDocument | null>(null);
+  const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
+  const [deletedDocumentIds, setDeletedDocumentIds] = useState<string[]>([]);
   const [pipelineInspectorOpen, setPipelineInspectorOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -437,6 +449,66 @@ export default function WorkspacePage() {
     );
   }
 
+  async function deleteDocumentGroup(document: WorkspaceDocument): Promise<void> {
+    setDeletingGroupId(document.groupId);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/documents/groups/${document.groupId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const payload: unknown = await readResponsePayload(response);
+      if (!response.ok) {
+        throw new Error(getApiError(payload, response.status));
+      }
+      const receipt = readDeleteReceipt(payload);
+      if (receipt === undefined || receipt.remainingChunks !== 0) {
+        throw new Error("The server did not confirm that all document vectors were purged.");
+      }
+      if (!receipt.deletedDocumentIds.includes(document.documentId)) {
+        throw new Error("The server's deletion receipt did not include the selected document.");
+      }
+
+      const deletedIds = new Set(receipt.deletedDocumentIds);
+      const deletedUpload = uploadJob !== null && deletedIds.has(uploadJob.documentId);
+      const remainingDocuments = documents.filter((item) => item.groupId !== document.groupId);
+      setDocuments(remainingDocuments);
+      setSelectedDocumentIds((current) => current.filter((id) => !deletedIds.has(id)));
+      setDeletedDocumentIds((current) => [...new Set([...current, ...receipt.deletedDocumentIds])]);
+      setActiveDocumentId((current) =>
+        current !== null && deletedIds.has(current)
+          ? remainingDocuments[0]?.documentId ?? null
+          : current,
+      );
+      setViewer((current) =>
+        current !== null && current.document.groupId === document.groupId ? null : current,
+      );
+      setUploadJob((current) =>
+        current !== null && deletedIds.has(current.documentId) ? null : current,
+      );
+      setUploadActivity((current) =>
+        current !== null &&
+        current.documentId !== null &&
+        deletedIds.has(current.documentId)
+          ? null
+          : current,
+      );
+      setUploadStartedAt((current) =>
+        deletedUpload ? null : current,
+      );
+      setDeleteTarget(null);
+      showToast(
+        `Deleted "${document.filename}" — Purged ${receipt.purgedChunksCount} vector chunks & ${receipt.filesRemoved} file${receipt.filesRemoved === 1 ? "" : "s"} (${receipt.remainingChunks} remaining)`,
+      );
+    } catch (cause: unknown) {
+      showToast(
+        cause instanceof Error ? cause.message : "The document could not be permanently deleted.",
+        true,
+      );
+    } finally {
+      setDeletingGroupId(null);
+    }
+  }
+
   function handleCanvasDrop(event: DragEvent<HTMLDivElement>): void {
     event.preventDefault();
     setCanvasDragging(false);
@@ -469,6 +541,7 @@ export default function WorkspacePage() {
             onMobileClose={() => setMobileSidebarOpen(false)}
             onSelectDocument={setActiveDocumentId}
             onToggleSelection={toggleDocumentSelection}
+            onDeleteDocument={setDeleteTarget}
             onUploadClick={() => {
               fileInput.current?.click();
             }}
@@ -807,6 +880,7 @@ export default function WorkspacePage() {
                       document={activeDocument}
                       onAsk={(question) => chatPanel.current?.sendQuestion(question)}
                       onInspect={() => setViewer({ document: activeDocument })}
+                      onDelete={() => setDeleteTarget(activeDocument)}
                     />
                   </div>
                 )}
@@ -827,6 +901,7 @@ export default function WorkspacePage() {
                     ref={chatPanel}
                     documentIds={selectedReadyDocumentIds}
                     availableDocumentIds={documents.map((document) => document.documentId)}
+                    deletedDocumentIds={deletedDocumentIds}
                     documentsLoaded={documentsLoaded}
                     onOpenCitation={(citation) => {
                       const citedDocument = documents.find(
@@ -873,6 +948,21 @@ export default function WorkspacePage() {
             {...(viewer.citation === undefined ? {} : { citation: viewer.citation })}
             openDiffOnLoad={viewer.openDiff ?? false}
             onClose={() => setViewer(null)}
+            onDelete={() => setDeleteTarget(viewer.document)}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {user !== null && deleteTarget !== null && (
+          <DeleteDocumentModal
+            document={deleteTarget}
+            deleting={deletingGroupId === deleteTarget.groupId}
+            onCancel={() => {
+              if (deletingGroupId === null) {
+                setDeleteTarget(null);
+              }
+            }}
+            onConfirm={() => void deleteDocumentGroup(deleteTarget)}
           />
         )}
       </AnimatePresence>
@@ -1032,9 +1122,45 @@ function readDocuments(value: unknown): WorkspaceDocument[] | undefined {
       pageCount: entry.pageCount,
       tableCount: entry.tableCount,
       chunkCount: entry.chunkCount,
+      totalChunkCount:
+        typeof entry.totalChunkCount === "number" && Number.isInteger(entry.totalChunkCount)
+          ? entry.totalChunkCount
+          : entry.chunkCount,
     });
   }
   return documents;
+}
+
+function readDeleteReceipt(value: unknown): DeleteReceipt | undefined {
+  if (
+    !isRecord(value) ||
+    value.success !== true ||
+    !Array.isArray(value.deletedDocumentIds) ||
+    !value.deletedDocumentIds.every((id) => typeof id === "string") ||
+    typeof value.purgedChunksCount !== "number" ||
+    !Number.isInteger(value.purgedChunksCount) ||
+    typeof value.remainingChunks !== "number" ||
+    !Number.isInteger(value.remainingChunks) ||
+    typeof value.filesRemoved !== "number" ||
+    !Number.isInteger(value.filesRemoved)
+  ) {
+    return undefined;
+  }
+  return {
+    success: true,
+    deletedDocumentIds: value.deletedDocumentIds,
+    purgedChunksCount: value.purgedChunksCount,
+    remainingChunks: value.remainingChunks,
+    filesRemoved: value.filesRemoved,
+  };
+}
+
+async function readResponsePayload(response: Response): Promise<unknown> {
+  try {
+    return await response.json() as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 function readDocumentBrief(value: unknown): DocumentBrief | undefined {
