@@ -5,7 +5,13 @@ import { logger } from "../../logger.js";
 import { Document } from "../../models/document.js";
 import { DocumentChunk } from "../../models/documentChunk.js";
 import { generateEmbeddings } from "../ingestion/ai.js";
-import { fuseRankedCandidates, shouldAbstain, VECTOR_CONFIDENCE_THRESHOLD, WEAK_TEXT_SCORE_THRESHOLD } from "./fusion.js";
+import { fuseRankedCandidates, VECTOR_CONFIDENCE_THRESHOLD, WEAK_TEXT_SCORE_THRESHOLD } from "./fusion.js";
+import { getLocalSearchTerms, isAtlasSearchUnavailable } from "./searchCompatibility.js";
+import { planRetrieval } from "./queryPlanning.js";
+import type {
+  ActiveDocumentOverview,
+  ConversationEntry,
+} from "./queryPlanning.js";
 import type {
   ChunkScoreTrace,
   RetrieveChunksOptions,
@@ -15,57 +21,122 @@ import type {
 } from "./types.js";
 
 const resultLimit = 15;
-const fusedLimit = 6;
+const specificLookupLimit = 8;
+const multiPartLimit = 10;
 
 export async function retrieveChunks(options: RetrieveChunksOptions): Promise<RetrievalResult> {
   const startedAt = performance.now();
-  if (options.documentIds !== undefined && options.documentIds.length === 0) {
-    const trace = createEmptyTrace(performance.now() - startedAt);
+  const plan = await planRetrieval(
+    options.query,
+    options.conversationHistory.slice(-4),
+    options.activeDocuments,
+  );
+  const documentIds = options.activeDocuments.map((document) => new Types.ObjectId(document.documentId));
+
+  if (documentIds.length === 0 || options.documentIds?.length === 0) {
+    const trace = createEmptyTrace(performance.now() - startedAt, plan.intent, plan.rewrittenQuery);
     return { chunks: [], abstained: true, trace };
   }
 
-  const embeddingStartedAt = performance.now();
-  const [queryVector] = await generateEmbeddings([options.query]);
-  const embeddingLatencyMs = performance.now() - embeddingStartedAt;
-  if (queryVector === undefined) {
-    throw new Error("Embedding service returned no query vector.");
+  let vectorCandidates: SearchCandidate[] = [];
+  let keywordCandidates: SearchCandidate[] = [];
+  let carriedCandidates: SearchCandidate[] = [];
+  let textSearchFallback = false;
+  let embeddingLatencyMs = 0;
+  let vectorLatencyMs = 0;
+  let keywordLatencyMs = 0;
+
+  if (plan.intent === "overview_or_explain_doc") {
+    const overviewChunks = await loadOpeningChunks(options, documentIds);
+    keywordCandidates = overviewChunks.map((candidate) => ({
+      ...candidate,
+      textScore: 1,
+    }));
+  } else {
+    const queryTexts = plan.intent === "multi_part_analysis"
+      ? plan.subQueries
+      : [plan.rewrittenQuery];
+    const embeddingStartedAt = performance.now();
+    const queryVectors = await generateEmbeddings(queryTexts);
+    embeddingLatencyMs = performance.now() - embeddingStartedAt;
+    if (queryVectors.length !== queryTexts.length) {
+      throw new Error("Embedding service returned an incomplete query-vector batch.");
+    }
+
+    const searches = await Promise.all(queryTexts.map(async (query, index) => {
+      const queryVector = queryVectors[index];
+      if (queryVector === undefined) {
+        throw new Error("Embedding service returned no query vector.");
+      }
+      return runHybridSearch(options, query, queryVector);
+    }));
+    vectorLatencyMs = Math.max(0, ...searches.map((search) => search.vectorLatencyMs));
+    keywordLatencyMs = Math.max(0, ...searches.map((search) => search.keywordLatencyMs));
+    textSearchFallback = searches.some((search) => search.usedFallback);
+    vectorCandidates = mergeRankedLists(searches.map((search) => search.vectorCandidates));
+    keywordCandidates = mergeRankedLists(searches.map((search) => search.keywordCandidates));
+
+    if (plan.intent === "follow_up_elaboration") {
+      carriedCandidates = await loadCarriedForwardChunks(options, documentIds);
+    }
   }
 
-  const [vectorResult, keywordResult] = await Promise.all([
-    measure(() => runVectorSearch(options, queryVector)),
-    measure(() => runKeywordSearch(options)),
-  ]);
-  const vectorCandidates = vectorResult.value;
-  const keywordCandidates = keywordResult.value.candidates;
-
-  const candidateDocumentIds = uniqueDocumentIds([...vectorCandidates, ...keywordCandidates]);
-  const liveDocuments = candidateDocumentIds.length === 0
+  const candidateCount = uniqueCandidates([
+    ...vectorCandidates,
+    ...keywordCandidates,
+    ...carriedCandidates,
+  ]).length;
+  const allowedDocumentIds = new Set(documentIds.map((documentId) => documentId.toHexString()));
+  const allCandidateDocumentIds = uniqueDocumentIds([
+    ...vectorCandidates,
+    ...keywordCandidates,
+    ...carriedCandidates,
+  ]).filter((documentId) => allowedDocumentIds.has(documentId.toHexString()));
+  const liveDocuments = allCandidateDocumentIds.length === 0
     ? []
     : await Document.find({
-        _id: { $in: candidateDocumentIds },
+        _id: { $in: allCandidateDocumentIds },
         userId: options.userId,
         isActiveVersion: true,
       }).select("_id");
   const liveDocumentIds = new Set(liveDocuments.map((document) => document._id.toHexString()));
   const liveVectorCandidates = filterVerifiedCandidates(vectorCandidates, options.userId, liveDocumentIds);
   const liveKeywordCandidates = filterVerifiedCandidates(keywordCandidates, options.userId, liveDocumentIds);
-  const fused = fuseRankedCandidates(liveVectorCandidates, liveKeywordCandidates).slice(0, fusedLimit);
-  const abstained = shouldAbstain(fused);
+  const liveCarriedCandidates = filterVerifiedCandidates(carriedCandidates, options.userId, liveDocumentIds);
+  const limit = plan.intent === "overview_or_explain_doc"
+    ? keywordCandidates.length
+    : plan.intent === "multi_part_analysis"
+      ? multiPartLimit
+      : specificLookupLimit;
+  const fused = fuseRankedCandidates(
+    liveVectorCandidates,
+    liveKeywordCandidates,
+    limit,
+    liveCarriedCandidates,
+  );
+  const abstained = fused.length === 0;
   const top = fused[0];
 
   const trace: RetrievalTrace = {
     latencyMs: performance.now() - startedAt,
     embeddingLatencyMs,
-    vectorLatencyMs: vectorResult.durationMs,
-    keywordLatencyMs: keywordResult.durationMs,
-    vectorCandidateCount: vectorCandidates.length,
-    keywordCandidateCount: keywordCandidates.length,
-    uniqueCandidateDocumentCount: candidateDocumentIds.length,
+    vectorLatencyMs,
+    keywordLatencyMs,
+    vectorCandidateCount: liveVectorCandidates.length,
+    keywordCandidateCount: liveKeywordCandidates.length,
+    uniqueCandidateDocumentCount: allCandidateDocumentIds.length,
     liveDocumentCount: liveDocuments.length,
     consistencyGuardDiscardedChunkCount:
-      vectorCandidates.length + keywordCandidates.length -
-      liveVectorCandidates.length - liveKeywordCandidates.length,
-    textSearchFallback: keywordResult.value.usedFallback,
+      candidateCount - uniqueCandidates([
+        ...liveVectorCandidates,
+        ...liveKeywordCandidates,
+        ...liveCarriedCandidates,
+      ]).length,
+    textSearchFallback,
+    detectedIntent: plan.intent,
+    rewrittenQuery: plan.rewrittenQuery,
+    carriedForwardChunksCount: liveCarriedCandidates.length,
+    totalChunksAnalyzed: fused.length,
     vectorScores: liveVectorCandidates.map((candidate, index) => toScoreTrace(candidate, index, "vector")),
     keywordScores: liveKeywordCandidates.map((candidate, index) => toScoreTrace(candidate, index, "keyword")),
     fusedScores: fused.map(toFusedScoreTrace),
@@ -79,6 +150,30 @@ export async function retrieveChunks(options: RetrieveChunksOptions): Promise<Re
   };
 
   return { chunks: fused, abstained, trace };
+}
+
+async function runHybridSearch(
+  options: RetrieveChunksOptions,
+  query: string,
+  queryVector: number[],
+): Promise<{
+  vectorCandidates: SearchCandidate[];
+  keywordCandidates: SearchCandidate[];
+  vectorLatencyMs: number;
+  keywordLatencyMs: number;
+  usedFallback: boolean;
+}> {
+  const [vectorResult, keywordResult] = await Promise.all([
+    measure(() => runVectorSearch(options, queryVector)),
+    measure(() => runKeywordSearch(options, query)),
+  ]);
+  return {
+    vectorCandidates: vectorResult.value,
+    keywordCandidates: keywordResult.value.candidates,
+    vectorLatencyMs: vectorResult.durationMs,
+    keywordLatencyMs: keywordResult.durationMs,
+    usedFallback: keywordResult.value.usedFallback,
+  };
 }
 
 async function runVectorSearch(
@@ -117,24 +212,36 @@ async function runVectorSearch(
       },
     },
   ];
-  return DocumentChunk.aggregate<SearchCandidate>(pipeline).exec();
+  try {
+    return await DocumentChunk.aggregate<SearchCandidate>(pipeline).exec();
+  } catch (error: unknown) {
+    if (!isAtlasSearchUnavailable(error)) {
+      throw error;
+    }
+    logger.warn({ err: error }, "Atlas Vector Search is unavailable; continuing with local text retrieval");
+    return [];
+  }
 }
 
 async function runKeywordSearch(
   options: RetrieveChunksOptions,
+  query: string,
 ): Promise<{ candidates: SearchCandidate[]; usedFallback: boolean }> {
   try {
-    return { candidates: await runAtlasTextSearch(options), usedFallback: false };
+    return { candidates: await runAtlasTextSearch(options, query), usedFallback: false };
   } catch (error: unknown) {
-    if (!isSearchIndexUnavailable(error)) {
+    if (!isAtlasSearchUnavailable(error)) {
       throw error;
     }
-    logger.warn({ err: error }, "Atlas text index is not ready; using tenant-scoped regex fallback");
-    return { candidates: await runRegexFallback(options), usedFallback: true };
+    logger.warn({ err: error }, "Atlas Search is unavailable; using tenant-scoped local text retrieval");
+    return { candidates: await runRegexFallback(options, query), usedFallback: true };
   }
 }
 
-async function runAtlasTextSearch(options: RetrieveChunksOptions): Promise<SearchCandidate[]> {
+async function runAtlasTextSearch(
+  options: RetrieveChunksOptions,
+  query: string,
+): Promise<SearchCandidate[]> {
   const filters: Record<string, unknown>[] = [
     { equals: { path: "userId", value: options.userId } },
     { equals: { path: "isActiveVersion", value: true } },
@@ -152,7 +259,7 @@ async function runAtlasTextSearch(options: RetrieveChunksOptions): Promise<Searc
           must: [
             {
               text: {
-                query: options.query,
+                query,
                 path: ["content", "sectionHeading"],
               },
             },
@@ -180,19 +287,61 @@ async function runAtlasTextSearch(options: RetrieveChunksOptions): Promise<Searc
   return DocumentChunk.aggregate<SearchCandidate>(pipeline).exec();
 }
 
-async function runRegexFallback(options: RetrieveChunksOptions): Promise<SearchCandidate[]> {
-  const pattern = escapeRegularExpression(options.query.trim());
+async function runRegexFallback(
+  options: RetrieveChunksOptions,
+  query: string,
+): Promise<SearchCandidate[]> {
+  const patterns = getLocalSearchTerms(query).map(escapeRegularExpression);
+  if (patterns.length === 0) {
+    return [];
+  }
   const match = {
     userId: options.userId,
     isActiveVersion: true,
     ...(options.documentIds === undefined ? {} : { documentId: { $in: options.documentIds } }),
-    $or: [
+    $or: patterns.flatMap((pattern) => [
       { content: { $regex: pattern, $options: "i" } },
       { sectionHeading: { $regex: pattern, $options: "i" } },
-    ],
+    ]),
   };
   const pipeline: PipelineStage[] = [
     { $match: match },
+    {
+      $addFields: {
+        textScore: {
+          $divide: [
+            {
+              $sum: patterns.map((pattern) => ({
+                $cond: [
+                  {
+                    $or: [
+                      {
+                        $regexMatch: {
+                          input: { $ifNull: ["$content", ""] },
+                          regex: pattern,
+                          options: "i",
+                        },
+                      },
+                      {
+                        $regexMatch: {
+                          input: { $ifNull: ["$sectionHeading", ""] },
+                          regex: pattern,
+                          options: "i",
+                        },
+                      },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              })),
+            },
+            patterns.length,
+          ],
+        },
+      },
+    },
+    { $sort: { textScore: -1, _id: 1 } },
     { $limit: resultLimit },
     {
       $project: {
@@ -206,11 +355,80 @@ async function runRegexFallback(options: RetrieveChunksOptions): Promise<SearchC
         content: 1,
         contentType: 1,
         sectionHeading: 1,
-        textScore: { $literal: 0 },
+        textScore: 1,
       },
     },
   ];
   return DocumentChunk.aggregate<SearchCandidate>(pipeline).exec();
+}
+
+async function loadOpeningChunks(
+  options: RetrieveChunksOptions,
+  documentIds: Types.ObjectId[],
+): Promise<SearchCandidate[]> {
+  return DocumentChunk.find({
+    userId: options.userId,
+    documentId: { $in: documentIds },
+    isActiveVersion: true,
+    chunkIndex: { $gte: 0, $lte: 7 },
+  })
+    .sort({ documentId: 1, chunkIndex: 1 })
+    .limit(documentIds.length * 8)
+    .select("_id documentId userId isActiveVersion filename versionNumber pageNumber content contentType sectionHeading")
+    .lean<SearchCandidate[]>()
+    .exec();
+}
+
+async function loadCarriedForwardChunks(
+  options: RetrieveChunksOptions,
+  documentIds: Types.ObjectId[],
+): Promise<SearchCandidate[]> {
+  const chunkIds = options.carriedForwardChunkIds ?? [];
+  if (chunkIds.length === 0) {
+    return [];
+  }
+  return DocumentChunk.find({
+    _id: { $in: chunkIds },
+    userId: options.userId,
+    documentId: { $in: documentIds },
+    isActiveVersion: true,
+  })
+    .select("_id documentId userId isActiveVersion filename versionNumber pageNumber content contentType sectionHeading")
+    .lean<SearchCandidate[]>()
+    .exec();
+}
+
+function mergeRankedLists(lists: readonly SearchCandidate[][]): SearchCandidate[] {
+  const merged = new Map<string, { candidate: SearchCandidate; score: number }>();
+  for (const list of lists) {
+    list.forEach((candidate, index) => {
+      const key = candidate._id.toHexString();
+      const current = merged.get(key);
+      const score = 1 / (60 + index + 1);
+      if (current === undefined) {
+        merged.set(key, { candidate, score });
+      } else {
+        current.score += score;
+        if (candidate.vectorScore !== undefined) {
+          current.candidate.vectorScore = Math.max(current.candidate.vectorScore ?? 0, candidate.vectorScore);
+        }
+        if (candidate.textScore !== undefined) {
+          current.candidate.textScore = Math.max(current.candidate.textScore ?? 0, candidate.textScore);
+        }
+      }
+    });
+  }
+  return [...merged.values()]
+    .sort((left, right) => right.score - left.score)
+    .map(({ candidate }) => candidate);
+}
+
+function uniqueCandidates(candidates: readonly SearchCandidate[]): SearchCandidate[] {
+  const unique = new Map<string, SearchCandidate>();
+  for (const candidate of candidates) {
+    unique.set(candidate._id.toHexString(), candidate);
+  }
+  return [...unique.values()];
 }
 
 function uniqueDocumentIds(candidates: readonly SearchCandidate[]): Types.ObjectId[] {
@@ -227,7 +445,7 @@ function filterVerifiedCandidates(
   liveDocumentIds: ReadonlySet<string>,
 ): SearchCandidate[] {
   const expectedUserId = userId.toHexString();
-  return candidates.filter(
+  return uniqueCandidates(candidates).filter(
     (candidate) =>
       candidate.userId.toHexString() === expectedUserId &&
       candidate.isActiveVersion &&
@@ -269,7 +487,11 @@ function toFusedScoreTrace(candidate: SearchCandidate & { rrfScore: number }): C
   };
 }
 
-function createEmptyTrace(latencyMs: number): RetrievalTrace {
+function createEmptyTrace(
+  latencyMs: number,
+  detectedIntent: RetrievalTrace["detectedIntent"],
+  rewrittenQuery: string,
+): RetrievalTrace {
   return {
     latencyMs,
     embeddingLatencyMs: 0,
@@ -281,6 +503,10 @@ function createEmptyTrace(latencyMs: number): RetrievalTrace {
     liveDocumentCount: 0,
     consistencyGuardDiscardedChunkCount: 0,
     textSearchFallback: false,
+    detectedIntent,
+    rewrittenQuery,
+    carriedForwardChunksCount: 0,
+    totalChunksAnalyzed: 0,
     vectorScores: [],
     keywordScores: [],
     fusedScores: [],
@@ -302,19 +528,4 @@ async function measure<T>(operation: () => Promise<T>): Promise<{ value: T; dura
 
 function escapeRegularExpression(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function isSearchIndexUnavailable(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-  const message = "message" in error && typeof error.message === "string" ? error.message : "";
-  const code = "code" in error ? error.code : undefined;
-  return (
-    code === 27 ||
-    code === 6047401 ||
-    /(?:search|atlas).{0,80}(?:index).{0,50}(?:not found|does not exist|not ready|building|unavailable)|(?:index).{0,50}(?:still building|not available)/i.test(
-      message,
-    )
-  );
 }

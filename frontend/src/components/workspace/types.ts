@@ -89,4 +89,16 @@ export interface VersionComparison {
 export interface PipelineActivity {
   state: "idle" | "retrieving" | "generating" | "complete" | "error";
   detail: string;
+  queryUnderstanding?: RetrievalUnderstanding;
+}
+
+export interface RetrievalUnderstanding {
+  detectedIntent:
+    | "overview_or_explain_doc"
+    | "follow_up_elaboration"
+    | "multi_part_analysis"
+    | "specific_lookup";
+  rewrittenQuery: string;
+  carriedForwardChunksCount: number;
+  totalChunksAnalyzed: number;
 }

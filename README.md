@@ -21,8 +21,6 @@ An AI-assisted document workspace with secure accounts, asynchronous ingestion, 
 
 DocuLens turns uploaded documents into searchable, summarized content. The landing page includes an interactive RAG walkthrough; the workspace adds animated ingestion progress, document summaries, filters, and a responsive vault. The backend also provides a streaming, document-grounded chat API with citation metadata.
 
-> **Current scope:** The chat API is implemented, but the web app does not yet include a chat screen or chat-session creation/history endpoints. See [Current UI and API scope](#current-ui-and-api-scope).
-
 ## Features
 
 ### Document workspace
@@ -38,6 +36,7 @@ DocuLens turns uploaded documents into searchable, summarized content. The landi
 - Open a lazy-loaded document viewer with extracted text and tables, citation-targeted section highlighting, original-file mode, and a version timeline.
 - Compare the active document with its immediately preceding version in a color-coded added/removed diff.
 - Use the `Cmd+K` / `Ctrl+K` command palette to find documents, open version diffs, start a new chat, or toggle the live RAG pipeline inspector.
+- Ask conversational follow-ups that use recent chat history, active document briefs, and cited sections from the previous answer; the RAG inspector shows the detected intent and rewritten retrieval query.
 - Copy assistant answers with formatted source footnotes using **Copy with citations**.
 - Open or download the original uploaded file.
 - Keep document versions grouped by normalized filename; replacing a document creates a newer version.
@@ -91,7 +90,7 @@ flowchart LR
 - **Docker Desktop with Compose** for the containerized setup.
 - [**Ollama**](https://ollama.com/download) for local development embeddings. Docker Compose starts Ollama and pulls `nomic-embed-text` automatically.
 - A **Groq API key** (or another compatible LLM key) for summaries, suggested questions, and chat responses.
-- A **MongoDB Atlas deployment with Vector Search and Search indexes** for vector-based chat retrieval. A local replica set supports upload transactions, but does not by itself provide Atlas Search indexes. See [MongoDB Vector Search](https://www.mongodb.com/docs/atlas/atlas-vector-search/vector-search-overview/).
+- **MongoDB Atlas with Vector Search and Search indexes** for full semantic chat retrieval. A regular local MongoDB replica set still supports uploads; chat automatically falls back to tenant-scoped keyword retrieval when Atlas Search is unavailable. The local fallback is less semantic and may abstain when it finds no matching terms. See [MongoDB Vector Search](https://www.mongodb.com/docs/atlas/atlas-vector-search/vector-search-overview/).
 
 ## Quick start: Docker Compose
 
@@ -219,21 +218,33 @@ Protected endpoints require the authenticated HTTP-only cookie.
 | `POST` | `/api/chat/sessions/:sessionId/messages` | Send a message and receive an SSE response; optional `documentIds`. |
 | `GET` | `/health` | Check API and MongoDB connectivity. |
 
-Chat SSE events include `retrieval` (citations and retrieval trace), `token`, `done`, and `error`.
+Chat SSE events include `retrieval` (citations and a trace with detected intent, rewritten query, carried-forward section count, and analyzed section count), `token`, `done`, and `error`. The assistant uses recent conversation history and active document briefs to resolve follow-ups and synthesize grounded answers.
 
 The document list omits chunk text and embeddings; `chunkCount` and `tableCount` are calculated in the aggregation. The sections endpoint returns only the selected version's extracted content and metadata, not embeddings. Comparison sections include `text`, `contentType`, and `pageNumber` (plus `sectionHeading` when available), with at most 100 added and 100 removed sections returned. `omittedSections` reports any results beyond those limits. Chat retrieval remains restricted to active versions, including when a user selects document IDs.
 
 ## Search indexes
 
-Chat vector retrieval requires MongoDB Vector Search support. The text-retrieval path uses Atlas Search and falls back to a tenant-scoped regular-expression search when its text index is unavailable.
+Full semantic chat retrieval uses MongoDB Vector Search and Atlas Search, available on MongoDB Atlas or an Atlas CLI local deployment with Search enabled. A regular MongoDB server or replica set supports transactions and document storage, but not the `$vectorSearch`, `$search`, or Atlas Search index-management commands. When those commands are unavailable, chat skips vector search and uses a tenant-scoped local keyword fallback over active document chunks. This keeps local chat usable without Atlas, but matching is lexical rather than semantic and the assistant abstains if no relevant terms are found.
 
-To create or update the required indexes on a MongoDB deployment that supports them, set `MONGODB_URI` to that deployment and run:
+To enable full semantic chat retrieval on Atlas:
+
+1. Create or start a MongoDB Atlas deployment (or an Atlas CLI local deployment) with Search and Vector Search support.
+2. In the root `.env`, set `MONGODB_URI` to the target database for host-side setup scripts and `DOCKER_MONGODB_URI` to the same database for the backend container. For Atlas, both can use the same connection string. Keep credentials private.
+3. From the repository root, create or update the indexes:
 
 ```powershell
 npm run setup:indexes --workspace @doculens/backend
 ```
 
-The script manages `chunk_vector_index` and `chunk_text_index` on the `documentchunks` collection. If you change the embedding model or dimensions, update the vector index and re-upload documents so their embeddings are regenerated.
+The command runs `backend/src/scripts/setupIndexes.ts` using `MONGODB_URI`; it manages `chunk_vector_index` and `chunk_text_index` on the `documentchunks` collection. If it fails with `SearchNotEnabled` (code `31082`), the URI points to a deployment without Search support. Index setup is optional when using the local keyword fallback.
+
+4. Start or recreate the app containers so the backend uses `DOCKER_MONGODB_URI`:
+
+```powershell
+docker compose up -d
+```
+
+Starting successfully only confirms the backend can connect to MongoDB; chat also requires the Search indexes and embedded document chunks. Changing from local MongoDB to Atlas does not copy existing documents or chunks, so migrate that data or upload the documents again. If you change the embedding model or dimensions, update the vector index and regenerate document embeddings.
 
 ## Quality checks
 
@@ -248,7 +259,7 @@ npm run lint --workspace @doculens/frontend
 
 ## Current UI and API scope
 
-The web UI includes registration/login, document upload and animated status, a persistent document vault, structured briefs, grounded streaming chat, citation navigation, version comparison, original-file access, a command palette, and sign-out. The landing-page RAG sequence remains illustrative and does not send requests to the chat API. Chat sessions can be created from the UI; session history and session listing are not currently exposed.
+The web UI includes registration/login, document upload and animated status, a persistent document vault, structured briefs, grounded streaming chat with conversational follow-ups, citation navigation, version comparison, original-file access, a command palette, and sign-out. The live RAG inspector shows retrieval intent and query understanding. The landing-page RAG sequence remains illustrative and does not send requests to the chat API. Chat sessions can be created from the UI; session history and session listing are not currently exposed.
 
 ## Troubleshooting
 
@@ -258,6 +269,7 @@ The web UI includes registration/login, document upload and animated status, a p
 | `Transaction numbers are only allowed...` | Configure MongoDB as a replica set, restart it, then run the setup script. |
 | Upload or summary fails | Check backend logs, `GROQ_API_KEY`/`LLM_API_KEY`, and that the configured model is allowed for your key. |
 | Embedding request fails | Confirm Ollama is running and `nomic-embed-text` is pulled, or configure a compatible provider and its API key. |
+| Chat has weaker results on local MongoDB | This is expected with the keyword fallback. Use Atlas or an Atlas CLI local deployment with Search enabled, then run `npm run setup:indexes --workspace @doculens/backend` for semantic vector retrieval. |
 | Chat returns no relevant sources | Confirm the document is ready, Atlas Vector Search is available, indexes are built, and the active document has been embedded. |
 | Original file cannot be opened | Check that the document's file exists in `backend_storage`. If it was uploaded before persistent storage was configured and is missing, upload it again. |
 | Scanned PDF has no extracted text | The current parser extracts embedded PDF text; OCR for image-only/scanned pages is not implemented. |

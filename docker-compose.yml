@@ -14,9 +14,28 @@ services:
 
   ollama-model:
     image: ollama/ollama:latest
+    entrypoint: ["sh", "-c"]
     environment:
       OLLAMA_HOST: http://ollama:11434
-    command: ["pull", "nomic-embed-text"]
+    command:
+      - |
+        if ollama show nomic-embed-text >/dev/null 2>&1; then
+          echo "Ollama model nomic-embed-text is already available."
+          exit 0
+        fi
+        attempt=1
+        while [ "$$attempt" -le 3 ]; do
+          echo "Pulling nomic-embed-text (attempt $$attempt/3)"
+          if ollama pull nomic-embed-text; then
+            exit 0
+          fi
+          if [ "$$attempt" -lt 3 ]; then
+            sleep 5
+          fi
+          attempt=$$((attempt + 1))
+        done
+        echo "Failed to pull nomic-embed-text after 3 attempts." >&2
+        exit 1
     depends_on:
       ollama:
         condition: service_healthy

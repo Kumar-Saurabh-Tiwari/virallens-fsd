@@ -14,6 +14,8 @@ interface RankedEntry {
 export function fuseRankedCandidates(
   vectorCandidates: readonly SearchCandidate[],
   keywordCandidates: readonly SearchCandidate[],
+  limit = 6,
+  carriedCandidates: readonly SearchCandidate[] = [],
 ): FusedChunk[] {
   const fused = new Map<string, RankedEntry>();
 
@@ -35,6 +37,12 @@ export function fuseRankedCandidates(
     entry.rrfScore += 1 / (rrfConstant + index + 1);
   });
 
+  carriedCandidates.forEach((candidate, index) => {
+    const key = candidate._id.toHexString();
+    const entry = getOrCreate(fused, key, candidate);
+    entry.rrfScore += 1 / (rrfConstant + index + 1);
+  });
+
   return [...fused.values()]
     .map(({ candidate, vectorScore, textScore, rrfScore }) => ({
       ...candidate,
@@ -43,7 +51,7 @@ export function fuseRankedCandidates(
       rrfScore,
     }))
     .sort((left, right) => right.rrfScore - left.rrfScore)
-    .slice(0, 6);
+    .slice(0, limit);
 }
 
 export function shouldAbstain(chunks: readonly FusedChunk[]): boolean {

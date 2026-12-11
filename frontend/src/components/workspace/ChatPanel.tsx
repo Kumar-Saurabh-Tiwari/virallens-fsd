@@ -11,7 +11,7 @@ import {
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Copy, LoaderCircle, MessageSquareText, Plus, Send, Sparkles } from "lucide-react";
-import type { ChatCitation, PipelineActivity } from "./types";
+import type { ChatCitation, PipelineActivity, RetrievalUnderstanding } from "./types";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
@@ -99,6 +99,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
 
       const userMessageId = createLocalId();
       const assistantMessageId = createLocalId();
+      let queryUnderstanding: RetrievalUnderstanding | undefined;
       try {
         let currentSessionId = sessionIdRef.current;
         if (currentSessionId === null) {
@@ -129,16 +130,22 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
           throw new Error(await readResponseError(response));
         }
         await consumeAnswerStream(response, {
-          onRetrieval: (citations, abstained) => {
+          onRetrieval: (citations, abstained, understanding) => {
+            queryUnderstanding = understanding;
             setMessages((current) =>
               updateMessage(current, assistantMessageId, (message) => ({ ...message, citations })),
             );
             onPipelineActivityChange(
               abstained
-                ? { state: "complete", detail: "No sufficiently relevant active-version evidence was found." }
+                ? {
+                    state: "complete",
+                    detail: "No sufficiently relevant active-version evidence was found.",
+                    ...(understanding === undefined ? {} : { queryUnderstanding: understanding }),
+                  }
                 : {
                     state: "generating",
                     detail: `${citations.length} source${citations.length === 1 ? "" : "s"} found; grounding the answer.`,
+                    ...(understanding === undefined ? {} : { queryUnderstanding: understanding }),
                   },
             );
           },
@@ -161,6 +168,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
             onPipelineActivityChange({
               state: "complete",
               detail: `Answer complete with ${citations.length} source citation${citations.length === 1 ? "" : "s"}.`,
+              ...(queryUnderstanding === undefined ? {} : { queryUnderstanding }),
             });
           },
         });
@@ -383,7 +391,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
 ChatPanel.displayName = "ChatPanel";
 
 interface StreamCallbacks {
-  onRetrieval: (citations: ChatCitation[], abstained: boolean) => void;
+  onRetrieval: (
+    citations: ChatCitation[],
+    abstained: boolean,
+    understanding?: RetrievalUnderstanding,
+  ) => void;
   onToken: (token: string) => void;
   onDone: (content: string, citations: ChatCitation[]) => void;
 }
@@ -445,7 +457,11 @@ function dispatchEventBlock(block: string, callbacks: StreamCallbacks): boolean 
       if (citations === undefined) {
         throw new Error("The answer stream returned invalid source citations.");
       }
-      callbacks.onRetrieval(citations, parsed.abstained === true);
+      callbacks.onRetrieval(
+        citations,
+        parsed.abstained === true,
+        readRetrievalUnderstanding(parsed.trace),
+      );
       return false;
     }
     case "token":
@@ -500,6 +516,27 @@ function readCitations(value: unknown): ChatCitation[] | undefined {
     });
   }
   return citations;
+}
+
+function readRetrievalUnderstanding(value: unknown): RetrievalUnderstanding | undefined {
+  if (
+    !isRecord(value) ||
+    (value.detectedIntent !== "overview_or_explain_doc" &&
+      value.detectedIntent !== "follow_up_elaboration" &&
+      value.detectedIntent !== "multi_part_analysis" &&
+      value.detectedIntent !== "specific_lookup") ||
+    typeof value.rewrittenQuery !== "string" ||
+    typeof value.carriedForwardChunksCount !== "number" ||
+    typeof value.totalChunksAnalyzed !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    detectedIntent: value.detectedIntent,
+    rewrittenQuery: value.rewrittenQuery,
+    carriedForwardChunksCount: value.carriedForwardChunksCount,
+    totalChunksAnalyzed: value.totalChunksAnalyzed,
+  };
 }
 
 async function createSession(signal: AbortSignal): Promise<string> {

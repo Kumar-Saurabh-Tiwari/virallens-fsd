@@ -1,5 +1,10 @@
 import type { Types } from "mongoose";
 import type { ChunkContentType } from "../../models/documentChunk.js";
+import type {
+  ActiveDocumentOverview,
+  ConversationEntry,
+  RetrievalIntent,
+} from "./queryPlanning.js";
 
 export interface SearchCandidate {
   _id: Types.ObjectId;
@@ -42,6 +47,10 @@ export interface RetrievalTrace {
   liveDocumentCount: number;
   consistencyGuardDiscardedChunkCount: number;
   textSearchFallback: boolean;
+  detectedIntent: RetrievalIntent;
+  rewrittenQuery: string;
+  carriedForwardChunksCount: number;
+  totalChunksAnalyzed: number;
   vectorScores: ChunkScoreTrace[];
   keywordScores: ChunkScoreTrace[];
   fusedScores: ChunkScoreTrace[];
@@ -64,4 +73,7 @@ export interface RetrieveChunksOptions {
   userId: Types.ObjectId;
   query: string;
   documentIds?: Types.ObjectId[];
+  conversationHistory: ConversationEntry[];
+  activeDocuments: ActiveDocumentOverview[];
+  carriedForwardChunkIds?: Types.ObjectId[];
 }

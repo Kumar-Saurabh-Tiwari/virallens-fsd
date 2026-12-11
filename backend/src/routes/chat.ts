@@ -5,11 +5,16 @@ import { z } from "zod";
 import { logger } from "../logger.js";
 import { ChatMessage } from "../models/chatMessage.js";
 import { ChatSession } from "../models/chatSession.js";
+import { Document } from "../models/document.js";
 import { requireAuth } from "./auth.js";
 import {
   hasConfiguredEmbeddingProvider,
   hasConfiguredLlm,
 } from "../services/ingestion/ai.js";
+import type {
+  ActiveDocumentOverview,
+  ConversationEntry,
+} from "../services/rag/queryPlanning.js";
 import { retrieveChunks } from "../services/rag/retrieval.js";
 import { streamGroundedAnswer } from "../services/rag/streaming.js";
 import type { FusedChunk } from "../services/rag/types.js";
@@ -100,6 +105,49 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
   }
 
   const documentIds = parsedBody.data.documentIds?.map((id) => new Types.ObjectId(id));
+  const [recentMessages, scopedDocuments] = await Promise.all([
+    ChatMessage.find({ sessionId, userId })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(10)
+      .select("role content citations")
+      .lean()
+      .exec(),
+    Document.find({
+      userId,
+      isActiveVersion: true,
+      ...(documentIds === undefined ? {} : { _id: { $in: documentIds } }),
+    })
+      .sort({ createdAt: -1 })
+      .select("_id originalFilename versionNumber brief.tldr brief.documentType brief.keyMetrics brief.keyEntities")
+      .lean()
+      .exec(),
+  ]);
+  const conversationHistory: ConversationEntry[] = recentMessages
+    .reverse()
+    .map((message) => ({ role: message.role, content: message.content }));
+  const activeDocuments: ActiveDocumentOverview[] = scopedDocuments.map((document) => ({
+    documentId: document._id.toHexString(),
+    filename: document.originalFilename,
+    versionNumber: document.versionNumber,
+    brief: document.brief === undefined
+      ? null
+      : {
+          tldr: document.brief.tldr,
+          documentType: document.brief.documentType,
+          keyMetrics: document.brief.keyMetrics.map(({ label, value }) => ({ label, value })),
+          keyEntities: [...document.brief.keyEntities],
+        },
+  }));
+  const previousAssistantMessage = [...recentMessages].reverse().find((message) => message.role === "assistant");
+  const carriedForwardChunkIds = [
+    ...new Map(
+      (previousAssistantMessage?.citations ?? []).map((citation) => [
+        citation.chunkId.toHexString(),
+        citation.chunkId,
+      ]),
+    ).values(),
+  ];
+
   await ChatMessage.create({
     sessionId,
     userId,
@@ -115,8 +163,12 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
     userId,
     query: parsedBody.data.message,
     ...(documentIds === undefined ? {} : { documentIds }),
+    conversationHistory,
+    activeDocuments,
+    carriedForwardChunkIds,
   });
-  const citations = retrieval.abstained ? [] : toCitations(retrieval.chunks);
+  let citations = retrieval.abstained ? [] : toCitations(retrieval.chunks);
+  let abstained = retrieval.abstained;
   const controller = new AbortController();
   const onClose = (): void => {
     if (!response.writableEnded) {
@@ -144,12 +196,27 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
       answer = abstentionMessage;
       await sendSse(response, "token", { token: answer }, controller.signal);
     } else {
-      answer = await streamGroundedAnswer(
+      const generated = await streamGroundedAnswer(
         parsedBody.data.message,
         retrieval.chunks,
         async (token) => sendSse(response, "token", { token }, controller.signal),
         controller.signal,
+        { conversationHistory, activeDocuments },
       );
+      if (generated.abstained) {
+        answer = abstentionMessage;
+        citations = [];
+        abstained = true;
+        retrieval.trace.confidence.abstained = true;
+        await sendSse(response, "retrieval", {
+          citations,
+          trace: retrieval.trace,
+          abstained,
+        }, controller.signal);
+        await sendSse(response, "token", { token: answer }, controller.signal);
+      } else {
+        answer = generated.answer;
+      }
     }
 
     const [assistantMessage] = await ChatMessage.create([
@@ -166,7 +233,7 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
           quote: citation.quote,
         })),
         retrievalTrace: retrieval.trace,
-        abstained: retrieval.abstained,
+        abstained,
       },
     ]);
     if (assistantMessage === undefined) {
@@ -177,7 +244,7 @@ router.post("/sessions/:sessionId/messages", requireAuth, async (request, respon
       messageId: assistantMessage._id.toHexString(),
       content: answer,
       citations,
-      abstained: retrieval.abstained,
+      abstained,
     }, controller.signal);
     response.end();
   } catch (error: unknown) {

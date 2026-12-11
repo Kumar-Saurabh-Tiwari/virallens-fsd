@@ -95,6 +95,20 @@ export default function PipelineInspector({
           );
         })}
       </ol>
+      {activity.queryUnderstanding !== undefined && (
+        <div className="mt-3 rounded-lg border border-cyan-100/[0.08] bg-black/15 px-3 py-2.5">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-cyan-100/70">
+            Query understanding · {activity.queryUnderstanding.detectedIntent.replaceAll("_", " ")}
+          </p>
+          <p className="mt-1 break-words text-[10px] leading-4 text-slate-300">
+            {activity.queryUnderstanding.rewrittenQuery}
+          </p>
+          <p className="mt-1 text-[9px] text-slate-500">
+            Analyzed {activity.queryUnderstanding.totalChunksAnalyzed} sections · carried forward{" "}
+            {activity.queryUnderstanding.carriedForwardChunksCount} cited sections
+          </p>
+        </div>
+      )}
       {activity.state === "idle" && (
         <p className="mt-3 flex items-center gap-1.5 text-[9px] text-slate-600">
           <Sparkles size={11} aria-hidden="true" />
