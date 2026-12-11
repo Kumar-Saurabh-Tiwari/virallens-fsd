@@ -7,6 +7,7 @@ export type Theme = "cream" | "dark";
 interface ThemeContextValue {
   theme: Theme;
   toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -24,15 +25,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme: () => {
         const nextTheme = theme === "cream" ? "dark" : "cream";
-        window.localStorage.setItem("doculens-theme", nextTheme);
-        document.documentElement.dataset.theme = nextTheme;
-        window.dispatchEvent(new Event(themeChangeEvent));
+        setStoredTheme(nextTheme);
       },
+      setTheme: setStoredTheme,
     }),
     [theme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+function setStoredTheme(theme: Theme): void {
+  window.localStorage.setItem("doculens-theme", theme);
+  document.documentElement.dataset.theme = theme;
+  window.dispatchEvent(new Event(themeChangeEvent));
 }
 
 function readStoredTheme(): Theme {

@@ -5,13 +5,20 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeftRight,
   Command,
+  Download,
   FileText,
+  LifeBuoy,
   MessageSquarePlus,
+  Moon,
   Search,
+  SlidersHorizontal,
+  Sun,
+  UserRound,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
 import type { WorkspaceDocument } from "./types";
+import type { Theme } from "../ThemeProvider";
 
 interface CommandPaletteProps {
   documents: WorkspaceDocument[];
@@ -20,6 +27,13 @@ interface CommandPaletteProps {
   onOpenDiff: (document: WorkspaceDocument) => void;
   onToggleInspector: () => void;
   onStartNewChat: () => void;
+  onDownloadPdf: (document: WorkspaceDocument) => void;
+  onClearDocumentFilter: () => void;
+  hasDocumentFilter: boolean;
+  onToggleTheme: () => void;
+  theme: Theme;
+  onOpenProfile: () => void;
+  onOpenHelp: () => void;
 }
 
 interface PaletteItem {
@@ -38,6 +52,13 @@ export default function CommandPalette({
   onOpenDiff,
   onToggleInspector,
   onStartNewChat,
+  onDownloadPdf,
+  onClearDocumentFilter,
+  hasDocumentFilter,
+  onToggleTheme,
+  theme,
+  onOpenProfile,
+  onOpenHelp,
 }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -79,7 +100,7 @@ export default function CommandPalette({
       {
         id: "new-chat",
         title: "Start a new chat",
-        description: "Clear the current conversation and ask a fresh question",
+        description: "Create a fresh persisted session and clear the current message stream",
         category: "Chat",
         icon: MessageSquarePlus,
         action: onStartNewChat,
@@ -91,6 +112,40 @@ export default function CommandPalette({
         category: "Workspace",
         icon: Workflow,
         action: onToggleInspector,
+      },
+      ...(hasDocumentFilter
+        ? [{
+            id: "clear-document-filter",
+            title: "Clear Document Filter",
+            description: "Search across all active document versions",
+            category: "Workspace",
+            icon: SlidersHorizontal,
+            action: onClearDocumentFilter,
+          }]
+        : []),
+      {
+        id: "toggle-theme",
+        title: `Switch to ${theme === "cream" ? "Obsidian Dark" : "Gradient Cream"}`,
+        description: "Change the workspace appearance",
+        category: "Appearance",
+        icon: theme === "cream" ? Moon : Sun,
+        action: onToggleTheme,
+      },
+      {
+        id: "open-profile",
+        title: "Open User Profile",
+        description: "Edit your profile details and default theme",
+        category: "Account",
+        icon: UserRound,
+        action: onOpenProfile,
+      },
+      {
+        id: "open-help",
+        title: "Help & Support",
+        description: "Open quick start, FAQs, and contact details",
+        category: "Support",
+        icon: LifeBuoy,
+        action: onOpenHelp,
       },
       ...documents
         .filter((document) => document.status === "ready")
@@ -112,9 +167,33 @@ export default function CommandPalette({
           icon: ArrowLeftRight,
           action: () => onOpenDiff(document),
         })),
+      ...documents
+        .filter((document) => document.status === "ready")
+        .map((document) => ({
+          id: `download-pdf-${document.documentId}`,
+          title: `Download Refined PDF — ${document.filename}`,
+          description: `Export version ${document.versionNumber} as a structured PDF`,
+          category: "Document export",
+          icon: Download,
+          action: () => onDownloadPdf(document),
+        })),
     ];
     return commands;
-  }, [documents, inspectorOpen, onOpenDiff, onSelectDocument, onStartNewChat, onToggleInspector]);
+  }, [
+    documents,
+    hasDocumentFilter,
+    inspectorOpen,
+    onClearDocumentFilter,
+    onDownloadPdf,
+    onOpenDiff,
+    onOpenHelp,
+    onOpenProfile,
+    onSelectDocument,
+    onStartNewChat,
+    onToggleInspector,
+    onToggleTheme,
+    theme,
+  ]);
 
   const matches = items.filter((item) =>
     `${item.title} ${item.description} ${item.category}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),

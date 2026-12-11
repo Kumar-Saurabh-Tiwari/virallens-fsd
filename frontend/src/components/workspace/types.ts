@@ -13,6 +13,18 @@ export interface UploadJob {
   status: DocumentStatus;
 }
 
+export type PreferredTheme = "cream" | "dark";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  organization: string;
+  bio: string;
+  preferredTheme: PreferredTheme;
+}
+
 export interface BriefMetric {
   label: string;
   value: string;

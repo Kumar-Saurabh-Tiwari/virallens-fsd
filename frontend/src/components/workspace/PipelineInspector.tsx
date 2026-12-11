@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, Circle, LoaderCircle, Search, Sparkles, Workflow } from "lucide-react";
 import type { PipelineActivity } from "./types";
+import InfoPopover from "./InfoPopover";
 
 interface PipelineInspectorProps {
   activity: PipelineActivity;
@@ -41,9 +42,16 @@ export default function PipelineInspector({
             <Workflow size={15} aria-hidden="true" />
           </span>
           <div>
-            <h2 id="pipeline-inspector-heading" className="text-xs font-semibold text-slate-100">
-              Live RAG Pipeline Inspector
-            </h2>
+            <div className="flex items-center gap-1.5">
+              <h2 id="pipeline-inspector-heading" className="text-xs font-semibold text-slate-100">
+                Live RAG Pipeline Inspector
+              </h2>
+              <InfoPopover
+                title="Retrieval scores"
+                description="Dense Vector Score measures semantic similarity, Keyword Score measures lexical overlap, and Reciprocal Rank Fusion (RRF) combines the ranked results."
+                tip="A passage can rank highly through either semantic meaning or exact terms; RRF balances both signals."
+              />
+            </div>
             <p className="mt-1 text-[10px] text-slate-500">
               {selectedDocumentCount > 0
                 ? `${selectedDocumentCount} selected document${selectedDocumentCount === 1 ? "" : "s"}`

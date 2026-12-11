@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import {
   ArrowLeft,
+  AlertTriangle,
+  Check,
   CheckCircle2,
   FileText,
   LoaderCircle,
@@ -16,21 +18,30 @@ import {
   X,
 } from "lucide-react";
 import DynamicSidebar from "../../components/workspace/DynamicSidebar";
-import DocumentScanVisualizer from "../../components/workspace/DocumentScanVisualizer";
 import ChatPanel, { type ChatPanelHandle } from "../../components/workspace/ChatPanel";
 import CommandPalette from "../../components/workspace/CommandPalette";
 import OptimizedDocumentViewer from "../../components/workspace/OptimizedDocumentViewer";
 import PipelineInspector from "../../components/workspace/PipelineInspector";
 import StructuredBriefView from "../../components/workspace/StructuredBriefView";
+import UploadScanProgress, { type UploadProgressActivity } from "../../components/workspace/UploadScanProgress";
+import UserProfileButton from "../../components/workspace/UserProfileButton";
+import UserProfileModal from "../../components/workspace/UserProfileModal";
+import InfoPopover from "../../components/workspace/InfoPopover";
+import { downloadRefinedPdf } from "../../components/workspace/refinedPdf";
+import { estimateUploadSeconds, getProgressRange } from "../../components/workspace/uploadProgress";
+import { useTheme } from "../../components/ThemeProvider";
 import ThemeSwitcher from "../../components/ThemeSwitcher";
+import HelpSupport from "../../components/HelpSupport";
 import type {
   BriefMetric,
   ChatCitation,
   DocumentBrief,
   DocumentStatus,
   PipelineActivity,
+  PreferredTheme,
   RetrievalUnderstanding,
   UploadJob,
+  UserProfile,
   WorkspaceDocument,
 } from "../../components/workspace/types";
 
@@ -38,14 +49,9 @@ const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:400
 
 type AuthMode = "login" | "register";
 
-interface User {
-  id: string;
-  email: string;
-  name: string;
-}
-
 export default function WorkspacePage() {
-  const [user, setUser] = useState<User | null>(null);
+  const { theme, toggleTheme, setTheme } = useTheme();
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>("register");
   const [name, setName] = useState("");
@@ -53,18 +59,18 @@ export default function WorkspacePage() {
   const [password, setPassword] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadJob, setUploadJob] = useState<UploadJob | null>(null);
+  const [uploadActivity, setUploadActivity] = useState<UploadProgressActivity | null>(null);
   const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
   const [documentsLoaded, setDocumentsLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadStartedAt, setUploadStartedAt] = useState<number | null>(null);
-  const [uploadOrigin, setUploadOrigin] = useState<"canvas" | "sidebar">("canvas");
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [canvasDragging, setCanvasDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const uploadPickerSource = useRef<"canvas" | "sidebar">("canvas");
+  const uploadInProgress = useRef(false);
   const chatPanel = useRef<ChatPanelHandle>(null);
   const [viewer, setViewer] = useState<{
     document: WorkspaceDocument;
@@ -72,10 +78,31 @@ export default function WorkspacePage() {
     openDiff?: boolean;
   } | null>(null);
   const [pipelineInspectorOpen, setPipelineInspectorOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [toast, setToast] = useState<{ message: string; error: boolean } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pipelineActivity, setPipelineActivity] = useState<PipelineActivity>({
     state: "idle",
     detail: "Waiting for a question.",
   });
+
+  function showToast(message: string, isError = false): void {
+    setToast({ message, error: isError });
+    if (toastTimer.current !== null) {
+      clearTimeout(toastTimer.current);
+    }
+    toastTimer.current = setTimeout(() => setToast(null), 4200);
+  }
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) {
+        clearTimeout(toastTimer.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -96,6 +123,7 @@ export default function WorkspacePage() {
         }
         if (active) {
           setUser(currentUser);
+          setTheme(currentUser.preferredTheme);
         }
       } catch (cause: unknown) {
         if (active) {
@@ -112,7 +140,7 @@ export default function WorkspacePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
     if (user === null) {
@@ -179,6 +207,16 @@ export default function WorkspacePage() {
             }
             return { ...current, status };
           });
+          setUploadActivity((current) =>
+            current?.documentId === documentId
+              ? {
+                  ...current,
+                  status,
+                  progress: Math.max(current.progress, getProgressRange(status)[0]),
+                  stageStartedAt: current.status === status ? current.stageStartedAt : Date.now(),
+                }
+              : current,
+          );
           if (terminalDocuments !== undefined) {
             setDocuments(terminalDocuments);
           } else {
@@ -206,6 +244,17 @@ export default function WorkspacePage() {
     };
   }, [user, uploadJob]);
 
+  useEffect(() => {
+    if (uploadActivity === null || (uploadActivity.status !== "ready" && uploadActivity.status !== "failed")) {
+      return;
+    }
+    const finishedActivity = uploadActivity;
+    const timer = setTimeout(() => {
+      setUploadActivity((current) => (current === finishedActivity ? null : current));
+    }, uploadActivity.status === "ready" ? 2600 : 4200);
+    return () => clearTimeout(timer);
+  }, [uploadActivity]);
+
   async function submitAuth(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setBusy(true);
@@ -230,6 +279,7 @@ export default function WorkspacePage() {
         throw new Error("The server returned an invalid account response.");
       }
       setUser(authenticatedUser);
+      setTheme(authenticatedUser.preferredTheme);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally {
@@ -237,7 +287,11 @@ export default function WorkspacePage() {
     }
   }
 
-  async function uploadDocument(file: File, source: "canvas" | "sidebar"): Promise<void> {
+  async function uploadDocument(file: File): Promise<void> {
+    if (uploadInProgress.current) {
+      setError("Wait for the current document upload to finish.");
+      return;
+    }
     const supportedExtension = /\.(pdf|docx|txt|md|markdown)$/i.test(file.name);
     if (!supportedExtension) {
       setError("Choose a PDF, DOCX, TXT, or Markdown document.");
@@ -248,28 +302,56 @@ export default function WorkspacePage() {
       return;
     }
 
+    uploadInProgress.current = true;
     setBusy(true);
     setError(null);
-    setUploadOrigin(source);
+    const startedAt = Date.now();
+    setUploadStartedAt(startedAt);
+    setUploadActivity({
+      documentId: null,
+      filename: file.name,
+      status: "uploading",
+      progress: 0,
+      stageStartedAt: startedAt,
+      startedAt,
+      estimatedSeconds: estimateUploadSeconds(file.size),
+    });
     const formData = new FormData();
     formData.append("file", file);
     try {
-      const response = await fetch(`${apiBaseUrl}/api/documents/upload`, {
-        method: "POST",
-        credentials: "include",
-        body: formData,
+      const uploadResponse = await uploadFileWithProgress(formData, (ratio) => {
+        setUploadActivity((current) =>
+          current === null
+            ? current
+            : { ...current, progress: Math.max(current.progress, Math.min(25, ratio * 25)) },
+        );
       });
-      const payload: unknown = await response.json();
-      if (!response.ok) {
-        throw new Error(getApiError(payload, response.status));
+      let payload: unknown;
+      try {
+        payload = JSON.parse(uploadResponse.responseText) as unknown;
+      } catch {
+        throw new Error("The server returned an invalid upload response.");
+      }
+      if (uploadResponse.status < 200 || uploadResponse.status >= 300) {
+        throw new Error(getApiError(payload, uploadResponse.status));
       }
       const documentId = readDocumentId(payload);
       if (documentId === undefined) {
         throw new Error("The server accepted the upload but returned no document ID.");
       }
       const versionNumber = readVersionNumber(payload) ?? 1;
+      setUploadActivity((current) =>
+        current === null
+          ? current
+          : {
+              ...current,
+              documentId,
+              status: "uploading",
+              progress: Math.max(current.progress, 25),
+              stageStartedAt: Date.now(),
+            },
+      );
       setUploadJob({ documentId, filename: file.name, status: "uploading" });
-      setUploadStartedAt(Date.now());
       setActiveDocumentId(documentId);
       setDocuments((current) => [
         {
@@ -293,8 +375,13 @@ export default function WorkspacePage() {
         fileInput.current.value = "";
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "The document could not be uploaded.");
+      const message = cause instanceof Error ? cause.message : "The document could not be uploaded.";
+      setError(message);
+      setUploadActivity((current) =>
+        current === null ? current : { ...current, status: "failed", error: message },
+      );
     } finally {
+      uploadInProgress.current = false;
       setBusy(false);
     }
   }
@@ -306,7 +393,7 @@ export default function WorkspacePage() {
       return;
     }
 
-    await uploadDocument(selectedFile, "canvas");
+    await uploadDocument(selectedFile);
   }
 
   async function signOut(): Promise<void> {
@@ -323,6 +410,7 @@ export default function WorkspacePage() {
       }
       setUser(null);
       setUploadJob(null);
+      setUploadActivity(null);
       setUploadStartedAt(null);
       setDocuments([]);
       setDocumentsLoaded(false);
@@ -332,6 +420,8 @@ export default function WorkspacePage() {
       setMobileSidebarOpen(false);
       setViewer(null);
       setPipelineInspectorOpen(false);
+      setProfileOpen(false);
+      setHelpOpen(false);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "Could not sign out.");
     } finally {
@@ -352,7 +442,7 @@ export default function WorkspacePage() {
     setCanvasDragging(false);
     const file = event.dataTransfer.files[0];
     if (file !== undefined) {
-      void uploadDocument(file, "canvas");
+      void uploadDocument(file);
     }
   }
 
@@ -371,6 +461,8 @@ export default function WorkspacePage() {
             documents={documents}
             uploadJob={uploadJob}
             uploadStartedAt={uploadStartedAt}
+            uploadActivity={uploadActivity}
+            user={user}
             activeDocumentId={activeDocumentId}
             selectedDocumentIds={selectedReadyDocumentIds}
             mobileOpen={mobileSidebarOpen}
@@ -378,10 +470,10 @@ export default function WorkspacePage() {
             onSelectDocument={setActiveDocumentId}
             onToggleSelection={toggleDocumentSelection}
             onUploadClick={() => {
-              uploadPickerSource.current = "sidebar";
               fileInput.current?.click();
             }}
-            onDropFile={(file) => void uploadDocument(file, "sidebar")}
+            onDropFile={(file) => void uploadDocument(file)}
+            onOpenProfile={() => setProfileOpen(true)}
           />
         )}
 
@@ -418,8 +510,28 @@ export default function WorkspacePage() {
                     }}
                     onToggleInspector={() => setPipelineInspectorOpen((current) => !current)}
                     onStartNewChat={() => chatPanel.current?.startNewChat()}
+                    onDownloadPdf={(document) => {
+                      void downloadRefinedPdf(
+                        document.documentId,
+                        document.filename,
+                        document.versionNumber,
+                      )
+                        .then((downloadName) => showToast(`${downloadName} downloaded`))
+                        .catch((cause: unknown) =>
+                          showToast(
+                            cause instanceof Error ? cause.message : "Could not prepare the Refined PDF.",
+                            true,
+                          ),
+                        );
+                    }}
+                    onClearDocumentFilter={() => setSelectedDocumentIds([])}
+                    hasDocumentFilter={selectedReadyDocumentIds.length > 0}
+                    onToggleTheme={toggleTheme}
+                    theme={theme}
+                    onOpenProfile={() => setProfileOpen(true)}
+                    onOpenHelp={() => setHelpOpen(true)}
                   />
-                  <span className="hidden max-w-48 truncate text-xs text-muted sm:block">{user.name}</span>
+                  <UserProfileButton user={user} onClick={() => setProfileOpen(true)} compact />
                   <button
                     className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted transition hover:bg-surface-raised hover:text-foreground disabled:opacity-50"
                     type="button"
@@ -547,30 +659,6 @@ export default function WorkspacePage() {
                   </div>
                 </div>
 
-                <AnimatePresence mode="wait">
-                  {uploadJob !== null &&
-                    uploadOrigin === "canvas" &&
-                    uploadJob.status !== "ready" &&
-                    uploadJob.status !== "failed" && (
-                      <motion.div
-                        key={`scan-banner-${uploadJob.documentId}`}
-                        layout
-                        className="mt-6"
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                      >
-                        <DocumentScanVisualizer
-                          documentId={uploadJob.documentId}
-                          filename={uploadJob.filename}
-                          status={uploadJob.status}
-                          startedAt={uploadStartedAt ?? 0}
-                          variant="banner"
-                        />
-                      </motion.div>
-                    )}
-                </AnimatePresence>
-
                 <div className="mt-7 grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
                   <form
                     className="rounded-3xl border border-white/[0.09] bg-slate-950/45 p-4 shadow-[0_24px_70px_-52px_rgba(34,211,238,0.3)] backdrop-blur-2xl sm:p-5"
@@ -582,11 +670,11 @@ export default function WorkspacePage() {
                       className="sr-only"
                       onChange={(event) => {
                         const file = event.target.files?.[0] ?? null;
-                        if (uploadPickerSource.current === "sidebar" && file !== null) {
-                          void uploadDocument(file, "sidebar");
-                        } else {
+                        if (file !== null) {
                           setSelectedFile(file);
+                          void uploadDocument(file);
                         }
+                        event.currentTarget.value = "";
                       }}
                       type="file"
                     />
@@ -622,7 +710,6 @@ export default function WorkspacePage() {
                         type="button"
                         disabled={busy}
                         onClick={() => {
-                          uploadPickerSource.current = "canvas";
                           fileInput.current?.click();
                         }}
                         className="mx-auto flex w-full flex-col items-center gap-3 disabled:opacity-60"
@@ -662,9 +749,25 @@ export default function WorkspacePage() {
                           Chat context
                         </h2>
                       </div>
-                      <span className="rounded-lg border border-cyan-100/10 bg-cyan-100/[0.05] px-2.5 py-1.5 text-xs tabular-nums text-cyan-100">
-                        {selectedDocuments.length} selected
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <InfoPopover
+                          title="Document scope filter"
+                          description="Selecting ready documents restricts AI retrieval strictly to those files. When no files are selected, the assistant searches across all active document versions."
+                          tip="Archived versions are never included in retrieval, even when their document group is selected."
+                        />
+                        {selectedDocuments.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDocumentIds([])}
+                            className="rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-medium text-muted transition hover:bg-surface-raised hover:text-foreground"
+                          >
+                            Clear filter
+                          </button>
+                        )}
+                        <span className="rounded-lg border border-cyan-100/10 bg-cyan-100/[0.05] px-2.5 py-1.5 text-xs tabular-nums text-cyan-100">
+                          {selectedDocuments.length} selected
+                        </span>
+                      </div>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                       Selected ready documents scope chat retrieval. With none selected, chat searches all active versions.
@@ -773,6 +876,52 @@ export default function WorkspacePage() {
           />
         )}
       </AnimatePresence>
+      <AnimatePresence>
+        {uploadActivity !== null && (
+          <UploadScanProgress
+            key={`floating-upload-${uploadActivity.filename}-${uploadActivity.startedAt}`}
+            activity={uploadActivity}
+            variant="floating"
+          />
+        )}
+      </AnimatePresence>
+      {user !== null && (
+        <HelpSupport open={helpOpen} onOpenChange={setHelpOpen} showTrigger={false} />
+      )}
+      {user !== null && profileOpen && (
+        <UserProfileModal
+          user={user}
+          onClose={() => setProfileOpen(false)}
+          onSave={(updatedUser) => {
+            setUser(updatedUser);
+            setTheme(updatedUser.preferredTheme);
+            setProfileOpen(false);
+            showToast("Profile saved.");
+          }}
+        />
+      )}
+      <AnimatePresence>
+        {toast !== null && (
+          <motion.div
+            role={toast.error ? "alert" : "status"}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            className={`fixed bottom-4 left-1/2 z-[115] flex max-w-[min(90vw,520px)] -translate-x-1/2 items-center gap-2 rounded-xl border px-4 py-3 text-xs shadow-2xl ${
+              toast.error
+                ? "border-rose-300/20 bg-rose-950/95 text-rose-100"
+                : "border-emerald-200/20 bg-[#101b1a]/95 text-emerald-100"
+            }`}
+          >
+            {toast.error ? (
+              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+            ) : (
+              <Check size={14} className="shrink-0" aria-hidden="true" />
+            )}
+            <span className="break-words">{toast.message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
@@ -798,7 +947,7 @@ function ErrorBanner({ message }: { message: string }) {
   );
 }
 
-function readUser(value: unknown): User | undefined {
+function readUser(value: unknown): UserProfile | undefined {
   if (!isRecord(value) || !isRecord(value.user)) {
     return undefined;
   }
@@ -806,7 +955,12 @@ function readUser(value: unknown): User | undefined {
   if (typeof id !== "string" || typeof email !== "string" || typeof name !== "string") {
     return undefined;
   }
-  return { id, email, name };
+  const role = typeof value.user.role === "string" ? value.user.role : "Product Builder";
+  const organization = typeof value.user.organization === "string" ? value.user.organization : "";
+  const bio = typeof value.user.bio === "string" ? value.user.bio : "";
+  const preferredTheme: PreferredTheme =
+    value.user.preferredTheme === "dark" ? "dark" : "cream";
+  return { id, email, name, role, organization, bio, preferredTheme };
 }
 
 function readDocumentId(value: unknown): string | undefined {
@@ -948,6 +1102,28 @@ function getApiError(value: unknown, status: number): string {
     return value.error;
   }
   return `Request failed (${status}). Please try again.`;
+}
+
+function uploadFileWithProgress(
+  formData: FormData,
+  onProgress: (ratio: number) => void,
+): Promise<{ status: number; responseText: string }> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `${apiBaseUrl}/api/documents/upload`, true);
+    request.withCredentials = true;
+    request.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(event.loaded / event.total);
+      }
+    });
+    request.addEventListener("load", () => {
+      resolve({ status: request.status, responseText: request.responseText });
+    });
+    request.addEventListener("error", () => reject(new Error("Network error while uploading document.")));
+    request.addEventListener("abort", () => reject(new Error("The document upload was cancelled.")));
+    request.send(formData);
+  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import DocumentCard from "./DocumentCard";
 import DocumentScanVisualizer from "./DocumentScanVisualizer";
+import UploadScanProgress, { type UploadProgressActivity } from "./UploadScanProgress";
 import HelpSupport from "../HelpSupport";
-import type { UploadJob, WorkspaceDocument } from "./types";
+import UserProfileButton from "./UserProfileButton";
+import type { UploadJob, UserProfile, WorkspaceDocument } from "./types";
 
 type DocumentFilter = "All" | "Tables" | "Multi-Version" | "Flagged";
 
@@ -24,6 +26,8 @@ interface DynamicSidebarProps {
   documents: WorkspaceDocument[];
   uploadJob: UploadJob | null;
   uploadStartedAt: number | null;
+  uploadActivity: UploadProgressActivity | null;
+  user: UserProfile;
   activeDocumentId: string | null;
   selectedDocumentIds: string[];
   mobileOpen: boolean;
@@ -32,12 +36,15 @@ interface DynamicSidebarProps {
   onToggleSelection: (documentId: string) => void;
   onUploadClick: () => void;
   onDropFile: (file: File) => void;
+  onOpenProfile: () => void;
 }
 
 export default function DynamicSidebar({
   documents,
   uploadJob,
   uploadStartedAt,
+  uploadActivity,
+  user,
   activeDocumentId,
   selectedDocumentIds,
   mobileOpen,
@@ -46,6 +53,7 @@ export default function DynamicSidebar({
   onToggleSelection,
   onUploadClick,
   onDropFile,
+  onOpenProfile,
 }: DynamicSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(320);
@@ -77,6 +85,8 @@ export default function DynamicSidebar({
       documents={documents}
       uploadJob={uploadJob}
       uploadStartedAt={uploadStartedAt}
+      uploadActivity={uploadActivity}
+      user={user}
       activeDocumentId={activeDocumentId}
       selectedIds={selectedIds}
       onToggleCollapsed={() => setCollapsed((current) => !current)}
@@ -87,6 +97,7 @@ export default function DynamicSidebar({
       onToggleSelection={onToggleSelection}
       onUploadClick={onUploadClick}
       onDropFile={onDropFile}
+      onOpenProfile={onOpenProfile}
     />
   );
 
@@ -182,6 +193,8 @@ export default function DynamicSidebar({
                 documents={documents}
                 uploadJob={uploadJob}
                 uploadStartedAt={uploadStartedAt}
+                uploadActivity={uploadActivity}
+                user={user}
                 activeDocumentId={activeDocumentId}
                 selectedIds={selectedIds}
                 onToggleCollapsed={() => undefined}
@@ -198,6 +211,7 @@ export default function DynamicSidebar({
                   onMobileClose();
                   onDropFile(file);
                 }}
+                onOpenProfile={onOpenProfile}
               />
             </motion.aside>
           </motion.div>
@@ -228,6 +242,8 @@ function SidebarPanel({
   documents,
   uploadJob,
   uploadStartedAt,
+  uploadActivity,
+  user,
   activeDocumentId,
   selectedIds,
   onToggleCollapsed,
@@ -235,12 +251,15 @@ function SidebarPanel({
   onToggleSelection,
   onUploadClick,
   onDropFile,
+  onOpenProfile,
 }: {
   collapsed: boolean;
   layoutPrefix: string;
   documents: WorkspaceDocument[];
   uploadJob: UploadJob | null;
   uploadStartedAt: number | null;
+  uploadActivity: UploadProgressActivity | null;
+  user: UserProfile;
   activeDocumentId: string | null;
   selectedIds: Set<string>;
   onToggleCollapsed: () => void;
@@ -248,6 +267,7 @@ function SidebarPanel({
   onToggleSelection: (documentId: string) => void;
   onUploadClick: () => void;
   onDropFile: (file: File) => void;
+  onOpenProfile: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<DocumentFilter>("All");
@@ -310,7 +330,10 @@ function SidebarPanel({
             <Plus size={18} aria-hidden="true" />
           </button>
           <div className="my-1 h-px w-8 bg-white/10" />
-          {activeScans.map((document) => (
+          {uploadActivity !== null && <UploadScanProgress activity={uploadActivity} variant="compact" />}
+          {activeScans
+            .filter((document) => document.documentId !== uploadActivity?.documentId)
+            .map((document) => (
             <button
               key={document.documentId}
               type="button"
@@ -360,8 +383,9 @@ function SidebarPanel({
             </span>
           )}
         </div>
-        <div className="mt-auto flex shrink-0 justify-center border-t border-border p-2">
+        <div className="mt-auto flex shrink-0 flex-col items-center gap-2 border-t border-border p-2">
           <HelpSupport compact />
+          <UserProfileButton user={user} onClick={onOpenProfile} compact />
         </div>
       </>
     );
@@ -391,8 +415,15 @@ function SidebarPanel({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
+        {uploadActivity !== null && (
+          <motion.section layout aria-label={`Live upload progress: ${uploadActivity.filename}`}>
+            <UploadScanProgress activity={uploadActivity} />
+          </motion.section>
+        )}
         <AnimatePresence mode="popLayout" initial={false}>
-          {activeScans.map((document) => (
+          {activeScans
+            .filter((document) => document.documentId !== uploadActivity?.documentId)
+            .map((document) => (
           <motion.section
             key={`active-scan-${document.documentId}`}
             layout
@@ -568,7 +599,8 @@ function SidebarPanel({
           </div>
         )}
       </div>
-      <div className="shrink-0 border-t border-border p-3">
+      <div className="shrink-0 space-y-2 border-t border-border p-3">
+        <UserProfileButton user={user} onClick={onOpenProfile} />
         <HelpSupport />
       </div>
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
 import {
@@ -40,8 +40,30 @@ const quickStart = [
   { icon: BookOpenCheck, title: "Inspect & export", detail: "Open citations, compare versions, or export a Refined PDF." },
 ];
 
-export default function HelpSupport({ compact = false }: { compact?: boolean }) {
-  const [open, setOpen] = useState(false);
+interface HelpSupportProps {
+  compact?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  showTrigger?: boolean;
+}
+
+export default function HelpSupport({
+  compact = false,
+  open: controlledOpen,
+  onOpenChange,
+  showTrigger = true,
+}: HelpSupportProps) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (controlledOpen === undefined) {
+        setInternalOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+    },
+    [controlledOpen, onOpenChange],
+  );
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const reduceMotion = useReducedMotion();
@@ -58,7 +80,7 @@ export default function HelpSupport({ compact = false }: { compact?: boolean }) 
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   async function copyEmail(): Promise<void> {
     try {
@@ -72,18 +94,20 @@ export default function HelpSupport({ compact = false }: { compact?: boolean }) 
 
   return (
     <>
-      <button
-        type="button"
-        aria-label="Help & Support"
-        title="Help & Support"
-        onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-2 rounded-xl border border-border bg-surface text-xs font-medium text-foreground shadow-sm transition hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
-          compact ? "size-10 justify-center" : "px-3 py-2"
-        }`}
-      >
-        <LifeBuoy size={15} aria-hidden="true" />
-        {!compact && <span>Help &amp; Support</span>}
-      </button>
+      {showTrigger && (
+        <button
+          type="button"
+          aria-label="Help & Support"
+          title="Help & Support"
+          onClick={() => setOpen(true)}
+          className={`inline-flex items-center gap-2 rounded-xl border border-border bg-surface text-xs font-medium text-foreground shadow-sm transition hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+            compact ? "size-10 justify-center" : "px-3 py-2"
+          }`}
+        >
+          <LifeBuoy size={15} aria-hidden="true" />
+          {!compact && <span>Help &amp; Support</span>}
+        </button>
+      )}
 
       {typeof document !== "undefined" &&
         createPortal(

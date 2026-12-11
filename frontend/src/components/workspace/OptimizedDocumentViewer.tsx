@@ -17,6 +17,7 @@ import type {
   VersionMetadata,
   WorkspaceDocument,
 } from "./types";
+import DownloadRefinedPdfButton from "./DownloadRefinedPdfButton";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 const emptyReaderSections: ReaderSection[] = [];
@@ -281,21 +282,28 @@ export default function OptimizedDocumentViewer({
                   </button>
                 </div>
               </div>
-              {document.versionNumber > 1 && (
-                <button
-                  type="button"
-                  onClick={() => void showDiff()}
-                  disabled={comparisonLoading}
-                  className="inline-flex items-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:opacity-50"
-                >
-                  {comparisonLoading ? (
-                    <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  ) : (
-                    <ArrowLeftRight size={13} aria-hidden="true" />
-                  )}
-                  What changed in v{document.versionNumber}?
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <DownloadRefinedPdfButton
+                  documentId={selectedVersionId}
+                  filename={selectedFilename}
+                  versionNumber={selectedVersionNumber}
+                />
+                {document.versionNumber > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void showDiff()}
+                    disabled={comparisonLoading}
+                    className="inline-flex items-center gap-2 rounded-lg border border-cyan-100/15 bg-cyan-100/[0.045] px-3 py-2 text-xs font-medium text-cyan-100 transition hover:border-cyan-100/30 hover:bg-cyan-100/[0.08] disabled:opacity-50"
+                  >
+                    {comparisonLoading ? (
+                      <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <ArrowLeftRight size={13} aria-hidden="true" />
+                    )}
+                    What changed in v{document.versionNumber}?
+                  </button>
+                )}
+              </div>
             </div>
           </header>
 

@@ -1,0 +1,247 @@
+{
+  "planHash": "8482f192b5f3e53728a5ef2595a4008093d381efeb8f578df5162f0dee1cfc66",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-11T05:38:20.6967951Z",
+  "retryCount": 2,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "frontend-typecheck",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E @doculens/frontend@0.1.0 typecheck\r\n\u003E tsc --noEmit\r\n\r\n",
+        "durationMs": 2055
+      },
+      {
+        "name": "frontend-lint",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E @doculens/frontend@0.1.0 lint\r\n\u003E eslint\r\n\r\n",
+        "durationMs": 7814
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E @doculens/frontend@0.1.0 test\r\n\u003E vitest run\r\n\r\n\r\n\u001B[1m\u001B[46m RUN \u001B[49m\u001B[22m \u001B[36mv3.2.7 \u001B[39m\u001B[90mD:/Personal-Work/virallens-fsd/frontend\u001B[39m\r\n\r\n \u001B[32m\u2713\u001B[39m src/components/workspace/uploadProgress.test.ts \u001B[2m(\u001B[22m\u001B[2m3 tests\u001B[22m\u001B[2m)\u001B[22m\u001B[32m 3\u001B[2mms\u001B[22m\u001B[39m\r\n\r\n\u001B[2m Test Files \u001B[22m \u001B[1m\u001B[32m1 passed\u001B[39m\u001B[22m\u001B[90m (1)\u001B[39m\r\n\u001B[2m      Tests \u001B[22m \u001B[1m\u001B[32m3 passed\u001B[39m\u001B[22m\u001B[90m (3)\u001B[39m\r\n\u001B[2m   Start at \u001B[22m 11:08:07\r\n\u001B[2m   Duration \u001B[22m 572ms\u001B[2m (transform 63ms, setup 0ms, collect 66ms, tests 3ms, environment 1ms, prepare 162ms)\u001B[22m\r\n\r\n",
+        "durationMs": 1982,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 3,
+          "testsPassed": 3,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "frontend-production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm.\r\n\r\n\u003E @doculens/frontend@0.1.0 build\r\n\u003E next build\r\n\r\n\u25B2 Next.js 16.5.1 (Turbopack)\r\n\u2713 Running next.config.ts took 46ms\r\n- Cache Components enabled\r\n- Partial Prefetching enabled\r\n\r\n  Creating an optimized production build ...\r\n\u2713 Compiled successfully in 726ms\r\n  Running TypeScript ...\r\n  Finished TypeScript in 1657ms ...\r\n  Collecting page data using 6 workers ...\r\n  Generating static pages using 6 workers (0/5) ...\r\n  Generating static pages using 6 workers (1/5) \r\n  Generating static pages using 6 workers (2/5) \r\n  Generating static pages using 6 workers (3/5) \r\n\u2713 Generating static pages using 6 workers (5/5) in 350ms\r\n  Finalizing page optimization ...\r\n\r\nRoute (app)\r\n\u250C \u25CB /\r\n\u251C \u25CB /_not-found\r\n\u2514 \u25CB /workspace\r\n\r\n\r\n\u25CB  (Static)  prerendered as static content\r\n\r\n",
+        "durationMs": 5562
+      },
+      {
+        "name": "dev-server-serves-home",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022 class=\u0022h-full antialiased\u0022 data-theme=\u0022cream\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/frontend_src_app_globals_1cr0vszqd3wpu.css\u0022 data-precedence=\u0022next_static/chunks/frontend_src_app_globals_1cr0vszqd3wpu.css\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_0e27i7-3y4qvy._.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_next-devtools_index_0vs3za3fqt-c5.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_cjs_react-dom-client_development_13wqu5jh8z5t_.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_cjs_react-dom_development_1b5l50fu1vmhn.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_1fnq1sv9e550q._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-server-dom-turbopack_0v5tlyhpv7mhu._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_1570f7tlt7jew._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_client_02_ieru7j0rl_._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_1gow_f9_en39e._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_%40swc_helpers_cjs_1krgk_yqspmrx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_1anvha4rlo79g._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-frontend_0wcp73s08nypo._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_219uq1sj0q91c._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_1lkt2-zuj0haf._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_src_067wmgct_1nk-._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_0pa1n-jw1ik3f._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Ctitle\u003EDocuLens \u2014 Chat with your documents\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Find clear, citation-backed answers across your documents.\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.117ezoe8m31dk.ico\u0022 sizes=\u002248x48\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_build_polyfills_polyfill-nomodule.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022min-h-full flex flex-col\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--\u0026--\u003E\u003Cmain class=\u0022relative min-h-screen overflow-hidden bg-transparent px-5 py-6 text-foreground sm:px-8 sm:py-8 lg:px-14\u0022\u003E\u003Cdiv aria-hidden=\u0022true\u0022 class=\u0022aurora pointer-events-none fixed inset-0 -z-10\u0022\u003E\u003C/div\u003E\u003Cdiv class=\u0022mx-auto max-w-7xl\u0022\u003E\u003Cheader class=\u0022flex flex-wrap items-center justify-between gap-4\u0022\u003E\u003Ca class=\u0022flex items-center gap-3\u0022 aria-label=\u0022DocuLens home\u0022 href=\u0022/\u0022\u003E\u003Cspan class=\u0022icon-frame grid size-10 place-items-center rounded-xl border border-accent/20 bg-accent/10 text-accent shadow-sm\u0022\u003E\u003Csvg xmlns=\u0022http://www.w3.org/2000/svg\u0022 width=\u002218\u0022 height=\u002218\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022 class=\u0022lucide lucide-sparkles\u0022 aria-hidden=\u0022true\u0022\u003E\u003Cpath d=\u0022M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M20 3v4\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M22 5h-4\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M4 17v2\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M5 18H3\u0022\u003E\u003C/path\u003E\u003C/svg\u003E\u003C/span\u003E\u003Cspan class=\u0022text-lg font-semibold tracking-tight text-foreground\u0022\u003EDocuLens\u003C/span\u003E\u003C/a\u003E\u003Cnav aria-label=\u0022Main navigation\u0022 class=\u0022flex flex-wrap items-center gap-2 sm:gap-3\u0022\u003E\u003Cspan class=\u0022hidden items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-[11px] text-muted sm:inline-flex\u0022\u003E\u003Cspan class=\u0022size-1.5 rounded-full bg-accent shadow-[0_0_10px_rgba(194,89,52,0.35)]\u0022\u003E\u003C/span\u003EPrivate document intelligence\u003C/span\u003E\u003Cbutton type=\u0022button\u0022 aria-label=\u0022Help \u0026amp; Support\u0022 title=\u0022Help \u0026amp; Support\u0022 class=\u0022inline-flex items-center gap-2 r\n\u2026[truncated]",
+        "durationMs": 3255
+      },
+      {
+        "name": "dev-server-serves-workspace",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!DOCTYPE html\u003E\u003Chtml lang=\u0022en\u0022 class=\u0022h-full antialiased\u0022 data-theme=\u0022cream\u0022\u003E\u003Chead\u003E\u003Cmeta charSet=\u0022utf-8\u0022/\u003E\u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022/\u003E\u003Clink rel=\u0022stylesheet\u0022 href=\u0022/_next/static/chunks/frontend_src_app_globals_1cr0vszqd3wpu.css\u0022 data-precedence=\u0022next_static/chunks/frontend_src_app_globals_1cr0vszqd3wpu.css\u0022/\u003E\u003Clink rel=\u0022preload\u0022 as=\u0022script\u0022 fetchPriority=\u0022low\u0022 href=\u0022/_next/static/chunks/%5Bturbopack%5D_browser_dev_hmr-client_hmr-client_ts_0e27i7-3y4qvy._.js\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_next-devtools_index_0vs3za3fqt-c5.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_cjs_react-dom-client_development_13wqu5jh8z5t_.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_cjs_react-dom_development_1b5l50fu1vmhn.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-dom_1fnq1sv9e550q._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_react-server-dom-turbopack_0v5tlyhpv7mhu._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_compiled_1570f7tlt7jew._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_client_02_ieru7j0rl_._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_1gow_f9_en39e._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_%40swc_helpers_cjs_1krgk_yqspmrx._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_1anvha4rlo79g._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/turbopack-frontend_0wcp73s08nypo._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_1p7aefp--i4tk._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_1lkt2-zuj0haf._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/frontend_src_0ngmg8zp7yl_u._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Cscript src=\u0022/_next/static/chunks/_0d02jkd9vlv6s._.js\u0022 async=\u0022\u0022\u003E\u003C/script\u003E\u003Ctitle\u003EDocuLens \u2014 Chat with your documents\u003C/title\u003E\u003Cmeta name=\u0022description\u0022 content=\u0022Find clear, citation-backed answers across your documents.\u0022/\u003E\u003Clink rel=\u0022icon\u0022 href=\u0022/favicon.ico?favicon.117ezoe8m31dk.ico\u0022 sizes=\u002248x48\u0022 type=\u0022image/x-icon\u0022/\u003E\u003Cscript src=\u0022/_next/static/chunks/19xk_next_dist_build_polyfills_polyfill-nomodule.js\u0022 noModule=\u0022\u0022\u003E\u003C/script\u003E\u003C/head\u003E\u003Cbody class=\u0022min-h-full flex flex-col\u0022\u003E\u003Cdiv hidden=\u0022\u0022\u003E\u003C!--$--\u003E\u003C!--/$--\u003E\u003C/div\u003E\u003C!--\u0026--\u003E\u003C!--\u0026--\u003E\u003Cmain class=\u0022relative min-h-screen overflow-hidden bg-transparent text-foreground\u0022\u003E\u003Cdiv aria-hidden=\u0022true\u0022 class=\u0022aurora pointer-events-none fixed inset-0 -z-10\u0022\u003E\u003C/div\u003E\u003Cdiv class=\u0022relative flex min-h-screen\u0022\u003E\u003Cdiv class=\u0022min-w-0 flex-1\u0022\u003E\u003Cheader class=\u0022sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface px-4 backdrop-blur-2xl sm:px-6 lg:px-8\u0022\u003E\u003Cdiv class=\u0022flex items-center gap-3\u0022\u003E\u003Ca class=\u0022flex items-center gap-2 text-sm text-muted transition hover:text-foreground\u0022 href=\u0022/\u0022\u003E\u003Csvg xmlns=\u0022http://www.w3.org/2000/svg\u0022 width=\u002215\u0022 height=\u002215\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022 class=\u0022lucide lucide-arrow-left\u0022 aria-hidden=\u0022true\u0022\u003E\u003Cpath d=\u0022m12 19-7-7 7-7\u0022\u003E\u003C/path\u003E\u003Cpath d=\u0022M19 12H5\u0022\u003E\u003C/path\u003E\u003C/svg\u003E\u003Cspan\u003EDocuLens\u003C/span\u003E\u003C/a\u003E\u003C/div\u003E\u003Cdiv class=\u0022flex items-center gap-2 sm:gap-3\u0022\u003E\u003Cbutton type=\u0022button\u0022 role=\u0022switch\u0022 aria-checked=\u0022false\u0022 aria-label=\u0022Switch to Obsidian Dark\u0022 title=\u0022Theme: Warm Gradient Cream\u0022 class=\u0022inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent\u0022\u003E\u003Cspan class=\u0022relative flex h-7 w-[3.55rem] items-center rounded-full border border-border bg-background px-1\u0022\u003E\u003Cspan aria-hidden=\u0022true\u0022 class=\u0022absolute left-1 top-0.5 size-6 rounded-full bg-accent/15 shadow-sm\u0022\u003E\u003C/span\u003E\u003Csvg xmlns=\u0022http://www.w3.org/2000/svg\u0022 width=\u002214\u0022 height=\u002214\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-\n\u2026[truncated]",
+        "durationMs": 3318
+      }
+    ],
+    "executions": [
+      {
+        "source": "frontend-typecheck",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "typecheck"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 27992,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "frontend-lint",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "lint"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 15664,
+          "Completed": true,
+          "ProcessesObserved": 7,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "test"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 28804,
+          "Completed": true,
+          "ProcessesObserved": 26,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "frontend-production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 15228,
+          "Completed": true,
+          "ProcessesObserved": 18,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "dev-server-serves-home",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--port",
+          "3001"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 27672,
+          "Completed": true,
+          "ProcessesObserved": 13,
+          "ProcessesTerminated": 7,
+          "Failure": null
+        }
+      },
+      {
+        "source": "dev-server-serves-workspace",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "run",
+          "dev",
+          "--",
+          "--port",
+          "3001"
+        ],
+        "cwd": "D:\\Personal-Work\\virallens-fsd\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v24.12.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.7.0",
+        "cleanup": {
+          "RootProcessId": 15136,
+          "Completed": true,
+          "ProcessesObserved": 13,
+          "ProcessesTerminated": 7,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

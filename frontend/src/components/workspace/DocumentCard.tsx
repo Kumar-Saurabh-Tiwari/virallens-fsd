@@ -1,9 +1,10 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, BookOpen, CheckCircle2, FileText, LoaderCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, FileText, LoaderCircle, MoreHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WorkspaceDocument } from "./types";
+import DownloadRefinedPdfButton from "./DownloadRefinedPdfButton";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
@@ -151,6 +152,22 @@ export default function DocumentCard({
             <FileText className="mr-1.5" size={13} aria-hidden="true" />
             Open original
           </a>
+          <details className="relative" onClick={(event) => event.stopPropagation()}>
+            <summary
+              aria-label={`More actions for ${document.filename}`}
+              className="grid size-7 cursor-pointer list-none place-items-center rounded-lg border border-white/[0.07] text-slate-400 transition hover:bg-white/[0.06] hover:text-white [&::-webkit-details-marker]:hidden"
+            >
+              <MoreHorizontal size={15} aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 top-full z-30 mt-1 min-w-48 rounded-xl border border-white/10 bg-[#0b0e16]/95 p-1 shadow-xl">
+              <DownloadRefinedPdfButton
+                documentId={document.documentId}
+                filename={document.filename}
+                versionNumber={document.versionNumber}
+                variant="menu"
+              />
+            </div>
+          </details>
         </div>
       )}
     </motion.article>

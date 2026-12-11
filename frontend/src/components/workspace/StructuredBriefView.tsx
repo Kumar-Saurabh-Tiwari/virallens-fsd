@@ -3,6 +3,8 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { BookOpen, CheckCircle2, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import type { WorkspaceDocument } from "./types";
+import DownloadRefinedPdfButton from "./DownloadRefinedPdfButton";
+import InfoPopover from "./InfoPopover";
 
 interface StructuredBriefViewProps {
   document: WorkspaceDocument;
@@ -43,9 +45,17 @@ export default function StructuredBriefView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {brief !== null && <Badge tone="cyan">{brief.documentType}</Badge>}
+        <span className="inline-flex items-center gap-1">
           <Badge tone="violet">v{document.versionNumber} · Active</Badge>
+          <InfoPopover
+            title="Active version"
+            description="Only the latest active version is included in AI retrieval. Earlier versions stay available for comparison but are excluded from new answers."
+            tip="Use Compare Versions to review what changed before asking questions about the latest copy."
+          />
+        </span>
           {document.pageCount > 0 && <Badge>{document.pageCount} pages</Badge>}
           <Badge>{document.tableCount} tables</Badge>
+        <span className="inline-flex items-center gap-1">
           <Badge tone={flagged ? "amber" : "emerald"}>
             {flagged ? (
               <ShieldAlert size={12} aria-hidden="true" />
@@ -54,6 +64,19 @@ export default function StructuredBriefView({
             )}
             {flagged ? "Injection Pattern Sanitized" : "Verified Clean"}
           </Badge>
+          <InfoPopover
+            title="Document security"
+            description="DocuLens scans source text for known prompt-injection indicators and XML-escapes retrieved passages inside source tags, treating document content as untrusted evidence."
+            tip="A security flag calls out suspicious patterns; it does not mean the file was modified."
+          />
+        </span>
+        {document.status === "ready" && (
+          <DownloadRefinedPdfButton
+            documentId={document.documentId}
+            filename={document.filename}
+            versionNumber={document.versionNumber}
+          />
+        )}
           <button
             type="button"
             onClick={onInspect}

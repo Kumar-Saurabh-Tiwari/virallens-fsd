@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Copy, LoaderCircle, MessageSquareText, Plus, Send, Sparkles } from "lucide-react";
+import InfoPopover from "./InfoPopover";
 import type {
   ChatCitation,
   PipelineActivity,
@@ -69,6 +70,9 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
   const [hoveredCitationChunkId, setHoveredCitationChunkId] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
   const endOfMessages = useRef<HTMLDivElement>(null);
+  const questionInput = useRef<HTMLTextAreaElement>(null);
+  const pendingQuestion = useRef<string | null>(null);
+  const pendingNewChat = useRef(false);
   const busyRef = useRef(false);
   const hydratingRef = useRef(true);
   const creatingSessionRef = useRef(false);
@@ -169,7 +173,11 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
   }, [availableDocumentIdsKey, documentsLoaded]);
 
   const startNewChat = useCallback(() => {
-    if (busyRef.current || creatingSessionRef.current || hydratingRef.current) {
+    if (creatingSessionRef.current) {
+      return;
+    }
+    if (busyRef.current || hydratingRef.current) {
+      pendingNewChat.current = true;
       return;
     }
     setError(null);
@@ -180,6 +188,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
         sessionIdRef.current = newSessionId;
         setSessionId(newSessionId);
         setMessages([]);
+        setInput("");
         setHoveredCitationChunkId(null);
         syncSessionUrl(newSessionId);
         onPipelineActivityChange({ state: "idle", detail: "Waiting for a question." });
@@ -192,6 +201,19 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
         setCreatingSession(false);
       });
   }, [onPipelineActivityChange, syncSessionUrl]);
+
+  useEffect(() => {
+    if (!pendingNewChat.current || busy || hydrating || creatingSession) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (pendingNewChat.current && !busyRef.current && !creatingSessionRef.current) {
+        pendingNewChat.current = false;
+        startNewChat();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [busy, creatingSession, hydrating, startNewChat]);
 
   const sendMessage = useCallback(
     async (rawQuestion: string): Promise<void> => {
@@ -337,10 +359,43 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
     [documentIds, onPipelineActivityChange, syncSessionUrl],
   );
 
+  useEffect(() => {
+    const queuedQuestion = pendingQuestion.current;
+    if (queuedQuestion === null || pendingNewChat.current || busy || hydrating || creatingSession) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (
+        pendingQuestion.current !== queuedQuestion ||
+        busyRef.current ||
+        hydratingRef.current ||
+        creatingSessionRef.current
+      ) {
+        return;
+      }
+      pendingQuestion.current = null;
+      questionInput.current?.focus();
+      void sendMessage(queuedQuestion);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [busy, creatingSession, hydrating, sendMessage]);
+
   useImperativeHandle(
     ref,
     () => ({
-      sendQuestion: (question) => void sendMessage(question),
+      sendQuestion: (question) => {
+        questionInput.current?.focus();
+        if (busyRef.current || hydratingRef.current || creatingSessionRef.current) {
+          if (pendingQuestion.current === null) {
+            pendingQuestion.current = question;
+            setInput(question);
+          } else {
+            setError("A suggested question is already waiting to be sent.");
+          }
+          return;
+        }
+        void sendMessage(question);
+      },
       startNewChat,
     }),
     [sendMessage, startNewChat],
@@ -401,7 +456,14 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
             <MessageSquareText size={16} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 id="chat-heading" className="text-sm font-semibold text-slate-100">Grounded chat</h2>
+            <div className="flex items-center gap-1.5">
+              <h2 id="chat-heading" className="text-sm font-semibold text-slate-100">Grounded chat</h2>
+              <InfoPopover
+                title="Grounded answers"
+                description="Answers cite retrieved passages from your active documents. When the evidence does not meet the confidence gate, DocuLens abstains instead of guessing."
+                tip="Select the citation badges to inspect their source passage and page."
+              />
+            </div>
             <p className="mt-0.5 truncate text-[10px] text-slate-500">
               {documentIds.length > 0
                 ? `Scoped to ${documentIds.length} selected active document${documentIds.length === 1 ? "" : "s"}`
@@ -582,6 +644,7 @@ const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function ChatPanel
       <form className="border-t border-white/[0.07] p-3 sm:p-4" onSubmit={(event) => void submit(event)}>
         <div className="flex items-end gap-2 rounded-2xl border border-white/[0.09] bg-black/20 p-2 focus-within:border-cyan-100/25">
           <textarea
+            ref={questionInput}
             aria-label="Ask a question about your documents"
             className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-xs leading-5 text-slate-100 outline-none placeholder:text-slate-600"
             disabled={busy || hydrating || creatingSession}

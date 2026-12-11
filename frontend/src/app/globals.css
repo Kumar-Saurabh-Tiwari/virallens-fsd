@@ -101,6 +101,17 @@ html[data-theme="dark"] .surface-glass {
   transform: scale(1.05) rotate(3deg);
 }
 
+.info-popover-trigger {
+  will-change: transform, opacity;
+  animation: info-pulse 2.8s ease-in-out infinite;
+}
+
+.info-popover-trigger:hover,
+.info-popover-trigger[aria-expanded="true"] {
+  animation-play-state: paused;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 html[data-theme="cream"] [class*="bg-white/"] {
   background-color: var(--surface) !important;
 }
@@ -182,6 +193,18 @@ button:hover > svg.lucide {
   }
   to {
     transform: translate3d(1%, -1%, 0) scale(1.04);
+  }
+}
+
+@keyframes info-pulse {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
   }
 }
 
