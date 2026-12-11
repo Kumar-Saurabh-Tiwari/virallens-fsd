@@ -97,9 +97,112 @@ html[data-theme="dark"] .surface-glass {
   box-shadow: 0 8px 30px rgb(0 0 0 / 18%);
 }
 
+.rag-demo-card {
+  transform-origin: center;
+  will-change: transform;
+}
+
+.rag-demo-card:hover .hero-spotlight {
+  opacity: 1;
+}
+
+.accent-shimmer {
+  position: relative;
+  isolation: isolate;
+}
+
+.accent-shimmer::after {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  background:
+    linear-gradient(
+      105deg,
+      transparent 0%,
+      transparent 43%,
+      rgb(255 255 255 / 5%) 46%,
+      rgb(255 255 255 / 72%) 50%,
+      rgb(255 255 255 / 5%) 54%,
+      transparent 57%,
+      transparent 100%
+    );
+  background-clip: text;
+  -webkit-background-clip: text;
+  content: attr(data-shimmer);
+  pointer-events: none;
+  transform: translate3d(-110%, 0, 0);
+  will-change: transform;
+  animation: accent-shimmer 5s ease-in-out infinite;
+}
+
+.ai-launcher-ring::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    var(--accent),
+    var(--accent-secondary),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    var(--accent)
+  );
+  content: "";
+  animation: launcher-ring-spin 4s linear infinite;
+}
+
+.showcase-popup {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.75rem auto 0;
+}
+
 .icon-frame {
   will-change: transform;
   transition: transform 220ms ease, background-color 280ms ease, border-color 280ms ease;
+}
+
+.showcase-connectors path {
+  vector-effect: non-scaling-stroke;
+}
+
+.pipeline-beam-horizontal {
+  display: none;
+}
+
+.pipeline-beam-vertical {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .showcase-popup {
+    position: absolute;
+    margin: 0;
+  }
+
+  .showcase-popup-citation {
+    top: 0.25rem;
+    left: -1.25rem;
+  }
+
+  .showcase-popup-version {
+    top: 0.25rem;
+    right: -1.25rem;
+  }
+
+  .showcase-popup-shield {
+    right: -1.25rem;
+    bottom: 0.25rem;
+  }
+
+  .pipeline-beam-horizontal {
+    display: block;
+  }
+
+  .pipeline-beam-vertical {
+    display: none;
+  }
 }
 
 .icon-frame:hover {
@@ -535,7 +638,24 @@ button:hover > svg.lucide {
   }
 }
 
+@keyframes accent-shimmer {
+  to {
+    transform: translate3d(110%, 0, 0);
+  }
+}
+
+@keyframes launcher-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .accent-shimmer::after,
+  .ai-launcher-ring::before {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {

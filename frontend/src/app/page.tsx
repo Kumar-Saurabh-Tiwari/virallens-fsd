@@ -13,7 +13,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import RagDemoCard from "../components/home/RagDemoCard";
+import FeatureMicroDemo from "../components/home/FeatureMicroDemo";
+import LandingShowcase from "../components/home/LandingShowcase";
+import LiveAIAssistant from "../components/home/LiveAIAssistant";
+import RagPipeline from "../components/home/RagPipeline";
 import HelpSupport from "../components/HelpSupport";
 import ThemeSwitcher from "../components/ThemeSwitcher";
 
@@ -53,7 +56,7 @@ const features = [
 const containerVariants = {
   hidden: {},
   visible: {
-    transition: { staggerChildren: 0.12 },
+    transition: { staggerChildren: 0.1 },
   },
 };
 
@@ -62,7 +65,23 @@ const itemVariants = {
   visible: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring" as const, stiffness: 190, damping: 24 },
+    transition: { type: "spring" as const, stiffness: 150, damping: 25 },
+  },
+};
+
+const headlineVariants = {
+  hidden: {},
+  visible: {
+    transition: { staggerChildren: 0.08, delayChildren: 0.12 },
+  },
+};
+
+const headlineLineVariants = {
+  hidden: { opacity: 0, y: "105%" },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { type: "spring" as const, stiffness: 125, damping: 25 },
   },
 };
 
@@ -100,12 +119,25 @@ export default function Home() {
               <span className="h-px w-6 bg-cyan-100/60" />
               YOUR KNOWLEDGE, IN FOCUS
             </p>
-            <h1 className="max-w-xl text-[2.8rem] font-semibold leading-[1.06] tracking-[-0.055em] sm:text-6xl xl:text-[4.25rem]">
-              Find the answer.
-              <span className="mt-1 block bg-gradient-to-r from-accent via-accent-secondary to-accent bg-clip-text text-transparent">
-                Keep the source.
-              </span>
-            </h1>
+            <motion.h1
+              aria-label="Find the answer. Keep the source."
+              variants={headlineVariants}
+              initial={reduceMotion ? false : "hidden"}
+              animate={reduceMotion ? undefined : "visible"}
+              className="max-w-xl text-[2.8rem] font-semibold leading-[1.06] tracking-[-0.055em] sm:text-6xl xl:text-[4.25rem]"
+            >
+              <motion.span variants={headlineLineVariants} className="block overflow-hidden pb-1">
+                <span className="block">Find the answer.</span>
+              </motion.span>
+              <motion.span variants={headlineLineVariants} className="mt-1 block overflow-hidden pb-1">
+                <span
+                  data-shimmer="Keep the source."
+                  className="accent-shimmer block bg-gradient-to-r from-accent via-accent-secondary to-accent bg-clip-text text-transparent"
+                >
+                  Keep the source.
+                </span>
+              </motion.span>
+            </motion.h1>
             <p className="mt-6 max-w-lg text-sm leading-[1.68] text-slate-400 sm:text-base">
               Explore contracts, reports, and manuals with clear answers connected to the exact evidence behind them.
             </p>
@@ -119,8 +151,10 @@ export default function Home() {
             </div>
           </motion.div>
 
-          <RagDemoCard />
+          <LandingShowcase />
         </section>
+
+        <RagPipeline />
 
         <motion.section
           variants={containerVariants}
@@ -144,8 +178,8 @@ export default function Home() {
               <motion.article
                 key={label}
                 variants={itemVariants}
-                whileHover={reduceMotion ? undefined : { y: -4, scale: 1.01 }}
-                transition={{ type: "spring", stiffness: 300, damping: 22 }}
+                whileHover={reduceMotion ? undefined : { y: -3, scale: 1.005 }}
+                transition={{ type: "spring", stiffness: 220, damping: 26 }}
                 className={`surface-glass group relative overflow-hidden rounded-2xl p-5 transition-shadow hover:shadow-[0_18px_48px_-32px_rgba(194,89,52,0.3)] sm:p-6 ${
                   index < 2 ? "md:col-span-3" : "md:col-span-2"
                 }`}
@@ -165,6 +199,7 @@ export default function Home() {
                 </span>
                 <p className="mt-5 text-sm font-medium text-foreground">{label}</p>
                 <p className="mt-2 max-w-sm text-xs leading-5 text-muted">{detail}</p>
+                <FeatureMicroDemo index={index} />
                 <span className="absolute right-5 top-6 font-mono text-[10px] text-muted/70">0{index + 1}</span>
               </motion.article>
             ))}
@@ -177,6 +212,7 @@ export default function Home() {
           <HelpSupport />
         </footer>
       </div>
+      <LiveAIAssistant />
     </main>
   );
 }
@@ -184,8 +220,8 @@ export default function Home() {
 function MagneticCta({ reduceMotion }: { reduceMotion: boolean }) {
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
-  const x = useSpring(rawX, { stiffness: 260, damping: 20, mass: 0.35 });
-  const y = useSpring(rawY, { stiffness: 260, damping: 20, mass: 0.35 });
+  const x = useSpring(rawX, { stiffness: 200, damping: 25, mass: 0.45 });
+  const y = useSpring(rawY, { stiffness: 200, damping: 25, mass: 0.45 });
 
   return (
     <motion.div

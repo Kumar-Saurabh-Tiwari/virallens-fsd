@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { ArrowRight, Check, FileText, Search, Sparkles } from "lucide-react";
 
 const demos = [
@@ -39,14 +39,30 @@ const miniatureDocuments = [
   { title: "Product Terms v2.pdf", page: "11 pages", kind: "REVISION" },
 ];
 
-export default function RagDemoCard() {
+export default function RagDemoCard({
+  onActiveQueryChange,
+}: {
+  onActiveQueryChange?: (index: number) => void;
+}) {
   const reduceMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
   const [demoRun, setDemoRun] = useState(0);
   const [phase, setPhase] = useState<DemoPhase>("typing");
   const [typedQuestion, setTypedQuestion] = useState("");
   const [streamedAnswer, setStreamedAnswer] = useState("");
+  const rawRotateX = useMotionValue(0);
+  const rawRotateY = useMotionValue(0);
+  const rotateX = useSpring(rawRotateX, { stiffness: 180, damping: 24, mass: 0.6 });
+  const rotateY = useSpring(rawRotateY, { stiffness: 180, damping: 24, mass: 0.6 });
+  const rawSpotlightX = useMotionValue(0);
+  const rawSpotlightY = useMotionValue(0);
+  const spotlightX = useSpring(rawSpotlightX, { stiffness: 180, damping: 28 });
+  const spotlightY = useSpring(rawSpotlightY, { stiffness: 180, damping: 28 });
   const demo = demos[activeIndex];
+
+  useEffect(() => {
+    onActiveQueryChange?.(activeIndex);
+  }, [activeIndex, onActiveQueryChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +129,22 @@ export default function RagDemoCard() {
     setPhase("typing");
   }
 
+  function trackPointer(event: ReactPointerEvent<HTMLElement>): void {
+    if (reduceMotion || event.pointerType === "touch") return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    rawRotateX.set(((bounds.height / 2 - y) / (bounds.height / 2)) * 4);
+    rawRotateY.set(((x - bounds.width / 2) / (bounds.width / 2)) * 4);
+    rawSpotlightX.set(x);
+    rawSpotlightY.set(y);
+  }
+
+  function resetPointer(): void {
+    rawRotateX.set(0);
+    rawRotateY.set(0);
+  }
+
   return (
     <motion.section
       initial={reduceMotion ? false : { opacity: 0, y: 22 }}
@@ -120,8 +152,31 @@ export default function RagDemoCard() {
       viewport={{ once: true, amount: 0.2 }}
       transition={{ type: "spring", stiffness: 180, damping: 24, delay: 0.08 }}
       aria-label="Interactive live retrieval demo"
-      className="rag-demo-card overflow-hidden rounded-[1.75rem] border border-white/[0.11] bg-[#0b0e18]/80 shadow-[0_30px_120px_-55px_rgba(34,211,238,0.22)] backdrop-blur-2xl"
+      onPointerMove={trackPointer}
+      onPointerLeave={resetPointer}
+      style={
+        reduceMotion
+          ? undefined
+          : {
+              rotateX,
+              rotateY,
+              transformPerspective: 1100,
+              transformStyle: "preserve-3d",
+            }
+      }
+      className="rag-demo-card relative overflow-hidden rounded-[1.75rem] border border-white/[0.11] bg-[#0b0e18]/80 shadow-[0_30px_120px_-55px_rgba(34,211,238,0.22)] backdrop-blur-2xl"
     >
+      {!reduceMotion && (
+        <motion.span
+          aria-hidden="true"
+          className="hero-spotlight pointer-events-none absolute z-20 size-48 -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/20 opacity-0 shadow-[0_0_26px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-opacity duration-300"
+          style={{
+            x: spotlightX,
+            y: spotlightY,
+            background: "radial-gradient(circle, color-mix(in srgb, var(--accent-secondary) 18%, transparent), transparent 68%)",
+          }}
+        />
+      )}
       <div className="flex items-center justify-between gap-4 border-b border-white/[0.07] px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-cyan-100/10 bg-cyan-100/[0.06] text-cyan-100">
@@ -183,6 +238,14 @@ export default function RagDemoCard() {
                       className="absolute inset-y-0 -left-1/2 w-1/3 skew-x-12 bg-gradient-to-r from-transparent via-cyan-100/[0.08] to-transparent"
                       animate={{ x: ["0%", "480%"] }}
                       transition={{ duration: 1.2, repeat: Infinity, delay: index * 0.18, ease: "linear" }}
+                    />
+                  )}
+                  {isSearching && isMatched && !reduceMotion && (
+                    <motion.span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-px bg-cyan-100 shadow-[0_0_10px_rgba(103,232,249,0.9)]"
+                      animate={{ y: [0, 76], opacity: [0, 1, 0] }}
+                      transition={{ duration: 1.15, repeat: Infinity, ease: "linear" }}
                     />
                   )}
                   <FileText className="relative text-slate-500" size={15} aria-hidden="true" />
