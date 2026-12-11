@@ -22,6 +22,7 @@ import CommandPalette from "../../components/workspace/CommandPalette";
 import OptimizedDocumentViewer from "../../components/workspace/OptimizedDocumentViewer";
 import PipelineInspector from "../../components/workspace/PipelineInspector";
 import StructuredBriefView from "../../components/workspace/StructuredBriefView";
+import ThemeSwitcher from "../../components/ThemeSwitcher";
 import type {
   BriefMetric,
   ChatCitation,
@@ -362,7 +363,7 @@ export default function WorkspacePage() {
   const selectedReadyDocumentIds = selectedDocuments.map((document) => document.documentId);
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#07080d] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-transparent text-foreground">
       <div aria-hidden="true" className="aurora pointer-events-none fixed inset-0 -z-10" />
       <div className="relative flex min-h-screen">
         {!checkingSession && user !== null && (
@@ -385,50 +386,53 @@ export default function WorkspacePage() {
         )}
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.07] bg-[#080a11]/75 px-4 backdrop-blur-2xl sm:px-6 lg:px-8">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-surface px-4 backdrop-blur-2xl sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
               {user !== null && (
                 <button
                   type="button"
                   aria-label="Open document sidebar"
                   onClick={() => setMobileSidebarOpen(true)}
-                  className="grid size-9 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.025] text-slate-300 transition hover:bg-white/[0.07] lg:hidden"
+                  className="grid size-9 place-items-center rounded-lg border border-border bg-surface-raised text-muted transition hover:bg-surface lg:hidden"
                 >
                   <Menu size={17} aria-hidden="true" />
                 </button>
               )}
-              <Link href="/" className="flex items-center gap-2 text-sm text-slate-300 transition hover:text-white">
+              <Link href="/" className="flex items-center gap-2 text-sm text-muted transition hover:text-foreground">
                 <ArrowLeft size={15} aria-hidden="true" />
                 <span>DocuLens</span>
               </Link>
-              {user !== null && <span className="hidden text-slate-700 sm:inline">/</span>}
-              {user !== null && <span className="hidden text-sm text-slate-400 sm:inline">Workspace</span>}
+              {user !== null && <span className="hidden text-muted sm:inline">/</span>}
+              {user !== null && <span className="hidden text-sm text-muted sm:inline">Workspace</span>}
             </div>
-            {user !== null && (
-              <div className="flex items-center gap-3">
-                <CommandPalette
-                  documents={documents}
-                  inspectorOpen={pipelineInspectorOpen}
-                  onSelectDocument={setActiveDocumentId}
-                  onOpenDiff={(document) => {
-                    setActiveDocumentId(document.documentId);
-                    setViewer({ document, openDiff: true });
-                  }}
-                  onToggleInspector={() => setPipelineInspectorOpen((current) => !current)}
-                  onStartNewChat={() => chatPanel.current?.startNewChat()}
-                />
-                <span className="hidden max-w-48 truncate text-xs text-slate-500 sm:block">{user.name}</span>
-                <button
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] px-3 py-2 text-xs text-slate-300 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void signOut()}
-                >
-                  <LogOut size={14} aria-hidden="true" />
-                  <span className="hidden sm:inline">Sign out</span>
-                </button>
-              </div>
-            )}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {user !== null && (
+                <div className="flex items-center gap-3">
+                  <CommandPalette
+                    documents={documents}
+                    inspectorOpen={pipelineInspectorOpen}
+                    onSelectDocument={setActiveDocumentId}
+                    onOpenDiff={(document) => {
+                      setActiveDocumentId(document.documentId);
+                      setViewer({ document, openDiff: true });
+                    }}
+                    onToggleInspector={() => setPipelineInspectorOpen((current) => !current)}
+                    onStartNewChat={() => chatPanel.current?.startNewChat()}
+                  />
+                  <span className="hidden max-w-48 truncate text-xs text-muted sm:block">{user.name}</span>
+                  <button
+                    className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted transition hover:bg-surface-raised hover:text-foreground disabled:opacity-50"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void signOut()}
+                  >
+                    <LogOut size={14} aria-hidden="true" />
+                    <span className="hidden sm:inline">Sign out</span>
+                  </button>
+                </div>
+              )}
+              <ThemeSwitcher />
+            </div>
           </header>
 
           <section className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[1500px] flex-col px-4 py-6 sm:px-6 sm:py-8 lg:px-10">

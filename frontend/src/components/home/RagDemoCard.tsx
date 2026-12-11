@@ -164,13 +164,10 @@ export default function RagDemoCard() {
                   key={document.title}
                   animate={
                     reduceMotion || !isSearching
-                      ? { opacity: 1, scale: 1, borderColor: "rgba(255,255,255,0.08)" }
+                      ? { opacity: 1, scale: 1 }
                       : {
                           opacity: isMatched ? [0.65, 1, 0.65] : [0.5, 0.8, 0.5],
                           scale: isMatched ? [1, 1.035, 1] : 1,
-                          borderColor: isMatched
-                            ? ["rgba(255,255,255,0.08)", "rgba(103,232,249,0.48)", "rgba(255,255,255,0.08)"]
-                            : "rgba(255,255,255,0.08)",
                         }
                   }
                   transition={
@@ -178,7 +175,7 @@ export default function RagDemoCard() {
                       ? { duration: 1.1, repeat: Infinity, delay: index * 0.22 }
                       : { duration: 0.25 }
                   }
-                  className="relative overflow-hidden rounded-xl border bg-white/[0.025] p-2.5 sm:p-3"
+                  className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 sm:p-3"
                 >
                   {isSearching && !reduceMotion && (
                     <motion.span

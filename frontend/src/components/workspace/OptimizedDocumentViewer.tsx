@@ -302,10 +302,11 @@ export default function OptimizedDocumentViewer({
           <AnimatePresence initial={false}>
             {diffOpen && (
               <motion.section
-                initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="shrink-0 overflow-hidden border-b border-white/[0.07] bg-white/[0.015]"
+                initial={reduceMotion ? false : { opacity: 0, scaleY: 0.98, y: -6 }}
+                animate={{ opacity: 1, scaleY: 1, y: 0 }}
+                exit={{ opacity: 0, scaleY: 0.98, y: -6 }}
+                style={{ transformOrigin: "top" }}
+                className="origin-top shrink-0 overflow-hidden border-b border-white/[0.07] bg-white/[0.015]"
                 aria-label="Version changes"
               >
                 <div className="max-h-64 space-y-3 overflow-y-auto px-4 py-4 sm:px-6">
@@ -378,26 +379,18 @@ export default function OptimizedDocumentViewer({
                             sectionElements.current.set(section.sectionId, element);
                           }
                         }}
-                        animate={
-                          highlightedSectionId === section.sectionId && !reduceMotion
-                            ? {
-                                borderColor: [
-                                  "rgba(103,232,249,0.65)",
-                                  "rgba(129,140,248,0.5)",
-                                  "rgba(255,255,255,0.07)",
-                                ],
-                                boxShadow: [
-                                  "0 0 34px rgba(34,211,238,0.17)",
-                                  "0 0 22px rgba(129,140,248,0.12)",
-                                  "0 0 0 rgba(34,211,238,0)",
-                                ],
-                              }
-                            : { borderColor: "rgba(255,255,255,0.07)", boxShadow: "0 0 0 rgba(34,211,238,0)" }
-                        }
-                        transition={{ duration: reduceMotion ? 0 : 1.5 }}
-                        className="scroll-mt-5 rounded-2xl border bg-white/[0.02] px-4 py-4 sm:px-5"
+                        className="relative scroll-mt-5 rounded-2xl border bg-white/[0.02] px-4 py-4 sm:px-5"
                         aria-label={`Page ${section.pageNumber}${section.contentType === "table" ? ", table" : ""}`}
                       >
+                        {highlightedSectionId === section.sectionId && (
+                          <motion.span
+                            aria-hidden="true"
+                            initial={reduceMotion ? false : { opacity: 0, scale: 0.98 }}
+                            animate={reduceMotion ? { opacity: 0.45, scale: 1 } : { opacity: [0.65, 0], scale: [1, 1.02] }}
+                            transition={{ duration: reduceMotion ? 0 : 1.5 }}
+                            className="pointer-events-none absolute inset-0 rounded-2xl border border-cyan-300/50"
+                          />
+                        )}
                         <div className="mb-3 flex items-center justify-between gap-3">
                           <h3 className="truncate text-xs font-medium text-slate-300">
                             {section.sectionHeading ?? (section.contentType === "table" ? "Extracted table" : `Section ${section.chunkIndex + 1}`)}

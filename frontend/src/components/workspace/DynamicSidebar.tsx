@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import DocumentCard from "./DocumentCard";
 import DocumentScanVisualizer from "./DocumentScanVisualizer";
+import HelpSupport from "../HelpSupport";
 import type { UploadJob, WorkspaceDocument } from "./types";
 
 type DocumentFilter = "All" | "Tables" | "Multi-Version" | "Flagged";
@@ -298,7 +299,7 @@ function SidebarPanel({
             <AlignLeft size={17} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex flex-col items-center gap-3 overflow-y-auto py-4">
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-y-auto py-4">
           <button
             type="button"
             title="Upload document"
@@ -358,6 +359,9 @@ function SidebarPanel({
               <FileText size={16} aria-hidden="true" />
             </span>
           )}
+        </div>
+        <div className="mt-auto flex shrink-0 justify-center border-t border-border p-2">
+          <HelpSupport compact />
         </div>
       </>
     );
@@ -563,6 +567,9 @@ function SidebarPanel({
             </p>
           </div>
         )}
+      </div>
+      <div className="shrink-0 border-t border-border p-3">
+        <HelpSupport />
       </div>
     </>
   );
