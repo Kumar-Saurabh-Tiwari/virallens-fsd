@@ -15,11 +15,29 @@ An AI-assisted document workspace with secure accounts, asynchronous ingestion, 
 
 ---
 
-**Guide:** [Features](#features) · [Architecture](#architecture) · [Docker setup](#quick-start-docker-compose) · [Local development](#local-development) · [Configuration](#configuration-reference) · [API](#api-overview) · [Troubleshooting](#troubleshooting)
+**Guide:** [Features](#features) · [Sample demo](#sample-demo) · [Architecture](#architecture) · [How it works](#how-it-works) · [Docker setup](#quick-start-docker-compose) · [Local development](#local-development) · [Decisions and trade-offs](#decisions-and-trade-offs) · [What is not built](#what-is-not-built) · [Biggest risks](#biggest-risks) · [Configuration](#configuration-reference) · [API](#api-overview) · [Troubleshooting](#troubleshooting)
 
 ## What is DocuLens?
 
 DocuLens turns uploaded documents into searchable, summarized content. The landing page includes an interactive RAG walkthrough; the workspace adds animated ingestion progress, document summaries, filters, and a responsive vault. The backend also provides a streaming, document-grounded chat API with citation metadata.
+
+## Sample demo
+
+Watch the sample project walkthrough:
+
+[![Play DocuLens demo](https://img.shields.io/badge/▶-Play_Demo-0F172A?style=for-the-badge)](./demo-walkthrough.mp4)
+
+The sample recording is included in the repository at [demo-walkthrough.mp4](./demo-walkthrough.mp4). It demonstrates the primary DocuLens experience and is a sample walkthrough, not an automated test or the live application.
+
+## Screenshots
+
+### Landing page
+
+![DocuLens landing page](./assets/landing.png)
+
+### Workspace
+
+![DocuLens workspace](./assets/workspace.png)
 
 ## Features
 
@@ -84,6 +102,18 @@ flowchart LR
     API --> Search[MongoDB Vector Search and Atlas Search]
 ```
 
+## How it works
+
+1. A user registers or signs in. The API stores a hashed password and uses an HTTP-only cookie for subsequent authenticated requests.
+2. The user uploads PDF, DOCX, TXT, or Markdown content. The backend validates the request and stores the original file in persistent storage.
+3. Ingestion extracts text and table data, creates section-aware chunks, calculates embeddings, and generates a short structured document brief.
+4. The document status moves through the ingestion pipeline and becomes selectable in chat when its processing is ready.
+5. A chat question is scoped by document selection, conversation history, and the active document versions owned by the user.
+6. The backend rewrites or interprets the query, retrieves candidate chunks through vector/text search or the local keyword fallback, deduplicates and ranks the evidence, and streams the answer with citations.
+7. Citations retain document, version, page, section, and source-text metadata, allowing the UI to highlight the matching extracted section or open the original file.
+
+Ingestion is asynchronous from the API's perspective, while processing runs in the backend process rather than a separate durable queue or worker fleet.
+
 ## Requirements
 
 - **Node.js 24 and npm** for local development and the included setup scripts.
@@ -95,7 +125,13 @@ flowchart LR
 
 ## Quick start: Docker Compose
 
-Docker Compose starts the frontend, backend, and Ollama. It **does not start MongoDB**; configure MongoDB separately and make it reachable from the host.
+**Requirements before starting:**
+
+- Docker must be installed and running on your system.
+- MongoDB must be installed locally and the MongoDB service must be running.
+- MongoDB must be configured as a single-node replica set and reachable from the Docker containers.
+
+Docker Compose starts the frontend, backend, and Ollama, but it **does not start MongoDB**. MongoDB must be available locally before starting the project.
 
 ### 1. Configure environment variables
 
@@ -137,6 +173,8 @@ npm run setup:replica-set --workspace @doculens/backend
 The setup script only initializes MongoDB when `MONGODB_URI` points to localhost and does not erase existing database files.
 
 ### 3. Build and start
+
+To build the Docker images and start the project, run this command from the repository root:
 
 ```powershell
 docker compose up --build -d
@@ -257,6 +295,45 @@ npm run test
 npm run build
 npm run lint --workspace @doculens/frontend
 ```
+
+## Decisions and trade-offs
+
+- **Ollama for embeddings by default:** This avoids an embedding API charge and keeps document embeddings local. The trade-off is requiring Docker and a model download, and embedding model changes require matching vector dimensions and index configuration.
+- **MongoDB as the application and retrieval store:** MongoDB keeps account, document, chunk, and chat data in one system. It enables local keyword fallback and Atlas Vector Search, but local MongoDB does not provide the same semantic retrieval features as Atlas.
+- **Atlas Search with a local fallback:** Full vector and text search is used when available, while local installations use a tenant-scoped keyword fallback. This improves local usability but makes ranking less semantic.
+- **MongoDB replica set instead of standalone MongoDB:** Replica-set support allows document ingestion and database updates to use transactions. It adds setup and operational requirements for local development.
+- **Server-Sent Events for chat:** SSE provides streamed tokens and retrieval metadata over a simple HTTP connection. It is a better fit than polling for this interface, but it is less flexible than a bidirectional protocol such as WebSockets.
+- **One backend process for ingestion:** Processing documents inside the application is simpler to run and develop than an external queue. The trade-off is limited throughput, no independent worker scaling, and possible work interruption during a backend restart.
+- **Next.js and Express in one TypeScript workspace:** A shared monorepo keeps setup and deployment small. It does not isolate frontend and backend scaling or provide independent release lifecycles.
+- **Local Docker volumes for uploads and Ollama models:** Docker restart persistence is convenient and avoids storing large files in MongoDB. MongoDB itself is intentionally not started by this Compose file, and its backups must be managed separately.
+- **HTTP-only cookie authentication:** The cookie reduces exposure of the session credential to frontend JavaScript. Configuration, CORS, HTTPS, and cookie/security headers still require care when deploying outside localhost.
+
+## What is not built
+
+The following are outside the current scope:
+
+- OCR or image-to-text extraction for scanned documents. The PDF parser extracts embedded text and is not a complete document vision pipeline.
+- A durable background job system with retries, dead-letter handling, scheduled reprocessing, or independent worker scaling.
+- Production organization, team, or role management. Accounts are supported, but data separation is currently per authenticated user rather than an organization hierarchy.
+- File sharing, public links, granular document permissions, or collaborative editing.
+- Session listing, session search, or long-term conversation administration in the UI.
+- Full text-search infrastructure such as Elasticsearch. MongoDB Atlas Search and the local keyword fallback are used instead.
+- Cloud object storage, multi-region replication, encryption key management, or managed backup/restore workflows.
+- Production observability, tracing, billing, usage quotas, abuse limits, and an administrative dashboard.
+- Guaranteed factual correctness or legal/compliance-grade document analysis.
+
+These omissions keep the current product focused on single-user document ingestion and grounded chat in a local or small-deployment environment.
+
+## Biggest risks
+
+- **Document extraction quality:** Poorly structured PDFs, image-only pages, complex tables, or unusual layouts can produce incomplete chunks and weak answers.
+- **LLM hallucination and prompt injection:** Grounding and source verification reduce unsupported answers but do not eliminate model error. Uploaded document text is untrusted and prompt-injection defenses are heuristic rather than a security sandbox.
+- **Retrieval coverage:** Local keyword fallback is substantially less capable than hybrid/vector retrieval. Weak chunking, mismatched embeddings, missing indexes, or poor ranking can still cause missing or irrelevant evidence.
+- **Local MongoDB operations:** The backend container does not own MongoDB, which makes host networking, replica-set setup, service restarts, migrations, and backups deployment-sensitive.
+- **No durable ingestion queue:** A restart or process failure can interrupt in-process ingestion. Concurrent uploads can also consume backend memory and CPU without a separate worker or rate limiter.
+- **Secret and deployment configuration:** The API depends on JWT and LLM credentials. A weak JWT secret, exposed API key, unsafe CORS setting, or HTTP deployment can create account or provider abuse risks.
+- **External provider availability and cost:** Chat and optional hosted embeddings depend on provider availability, model support, quotas, rate limits, and pricing.
+- **Data-loss exposure:** Docker volumes are persistent but are not backups. MongoDB, uploaded original files, and Ollama model data need separate retention and restore procedures for production use.
 
 ## Current UI and API scope
 
